@@ -1,0 +1,23 @@
+# Morgana's virtual walls (CloudCompare/GIMP: CampusHeart_virtual_walls, drawn on the 624x323 preview)
+# offset 10,7 px found by edge registration of the preview against campus_map (scale 1.00, uncertainty ~0.1-0.3 m)
+# build with --wall-width 0.2
+# from CampusHeart_virtual_walls_preview.svg on campus_map.yaml (8 walls)
+walls:
+- - [-15.225, -7.725]
+  - [-15.225, 7.875]
+- - [-15.225, 7.875]
+  - [11.875, 7.725]
+- - [11.875, 7.725]
+  - [11.675, -0.375]
+- - [8.025, -0.225]
+  - [8.025, -2.975]
+- - [6.625, -3.075]
+  - [6.525, -7.025]
+- - [-15.225, -7.175]
+  - [-12.775, -7.225]
+- - [-7.075, -7.125]
+  - [-4.625, -7.175]
+- - [-0.875, -7.175]
+  - [1.175, -7.125]
+zones: []
+
