@@ -30,7 +30,10 @@ import tf2_ros
 import yaml
 from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped
 from nav_msgs.msg import Odometry
-from scipy.ndimage import distance_transform_edt
+try:
+    from scipy.ndimage import distance_transform_edt
+except ImportError:          # e.g. the Dell has no scipy: exact enough up to max_m
+    distance_transform_edt = None
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Empty, String
 
@@ -73,6 +76,23 @@ def inverse(a):
     return (-c * a[0] - s * a[1], s * a[0] - c * a[1], -a[2])
 
 
+def distance_to_occupied(occ, res, max_m=0.6):
+    """Metres from every cell to the nearest occupied cell (capped at max_m)."""
+    if distance_transform_edt is not None:
+        return distance_transform_edt(~occ) * res
+    r = int(math.ceil(max_m / res))
+    h, w = occ.shape
+    pad = np.pad(occ, r)
+    dist = np.full(occ.shape, max_m)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            d = math.hypot(dx, dy) * res
+            if d < max_m:
+                hit = pad[r + dy:r + dy + h, r + dx:r + dx + w]
+                np.minimum(dist, np.where(hit, d, max_m), out=dist)
+    return dist
+
+
 class LikelihoodMap:
     def __init__(self, yaml_path, sigma):
         with open(yaml_path) as f:
@@ -86,7 +106,7 @@ class LikelihoodMap:
         self.free = np.flipud(occ_p < meta.get('free_thresh', 0.196))
         self.res = float(meta['resolution'])
         self.ox, self.oy = float(meta['origin'][0]), float(meta['origin'][1])
-        dist = distance_transform_edt(~self.occ) * self.res
+        dist = distance_to_occupied(self.occ, self.res)
         self.field = np.exp(-(dist ** 2) / (2 * sigma ** 2)).astype(np.float32)
         self.h, self.w = self.field.shape
 

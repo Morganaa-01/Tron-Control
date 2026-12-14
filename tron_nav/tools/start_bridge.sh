@@ -8,6 +8,6 @@ export ROS_MASTER_URI=${ROS_MASTER_URI:-http://10.192.1.3:11311}
 export ROS_IP=${ROS_IP:-10.192.1.3}
 cd ~/tron_bridge
 exec python3 tron_cmd_bridge.py ros --topic /cmd_vel \
-  --max-x ${MAX_X:-0.3} --min-x ${MIN_X:-0.3} \
+  --max-x ${MAX_X:-0.3} --min-x ${MIN_X:-0.3} --deadband-x ${DEADBAND_X:-0.12} \
   --max-z ${MAX_Z:-0.5} --min-z ${MIN_Z:-0.0} \
   --fence ${FENCE:-3} --require-localized --walk-mode-first "$@"

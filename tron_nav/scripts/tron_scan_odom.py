@@ -16,6 +16,7 @@ points between --min-h and --max-h above that floor become obstacles. That
 way the floor never turns into a wall, even when the robot leans a few degrees.
 """
 import math
+import struct
 import threading
 
 import numpy as np
@@ -24,9 +25,26 @@ import tf2_ros
 from geometry_msgs.msg import TransformStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan, PointCloud2, PointField
-from livox_ros_driver2.msg import CustomMsg
+from std_msgs.msg import Header
 
 F = np.diag([1.0, -1.0, -1.0])
+
+# livox_ros_driver2/CustomPoint: uint32 offset_time, float32 x y z, uint8 reflectivity tag line (19 bytes)
+LIVOX_POINT = np.dtype([('t', '<u4'), ('x', '<f4'), ('y', '<f4'), ('z', '<f4'),
+                        ('r', 'u1'), ('tag', 'u1'), ('line', 'u1')])
+
+
+def parse_livox_custom(buf):
+    """Decode a serialized livox_ros_driver2/CustomMsg without the livox package.
+
+    Returns (stamp_secs, stamp_nsecs, Nx3 float array). Layout: Header (seq, stamp,
+    frame_id), uint64 timebase, uint32 point_num, uint8 lidar_id, uint8[3] rsvd,
+    CustomPoint[] points."""
+    _seq, secs, nsecs, flen = struct.unpack_from('<IIII', buf, 0)
+    off = 16 + flen + 8 + 4 + 1 + 3
+    n = struct.unpack_from('<I', buf, off)[0]
+    pts = np.frombuffer(buf, dtype=LIVOX_POINT, count=n, offset=off + 4)
+    return secs, nsecs, np.c_[pts['x'], pts['y'], pts['z']].astype(np.float64)
 
 
 def quat_to_rot(x, y, z, w):
@@ -84,7 +102,9 @@ class ScanOdom:
         self.pub_obs = rospy.Publisher('/tron/obstacles', PointCloud2, queue_size=2)
         self.pub_floor = rospy.Publisher('/tron/floor_height', Odometry, queue_size=2)
         rospy.Subscriber('/Odometry', Odometry, self.on_odom, queue_size=20)
-        rospy.Subscriber('/livox/lidar', CustomMsg, self.on_lidar, queue_size=2, buff_size=2 ** 24)
+        # AnyMsg + own decoder: no livox package needed (works on the Dell for bag replays) and much
+        # faster than iterating CustomPoint objects in Python.
+        rospy.Subscriber('/livox/lidar', rospy.AnyMsg, self.on_lidar, queue_size=2, buff_size=2 ** 24)
         rospy.loginfo('tron_scan_odom: h %.2f..%.2f m above floor, range %.2f..%.1f m',
                       self.min_h, self.max_h, self.range_min, self.range_max)
 
@@ -128,10 +148,9 @@ class ScanOdom:
         o.twist.twist.angular.z = self.vel[1]
         self.pub_odom.publish(o)
 
-    def on_lidar(self, m):
-        if not m.points:
-            return
-        raw = np.array([(p.x, p.y, p.z) for p in m.points], dtype=np.float64)
+    def on_lidar(self, msg):
+        secs, nsecs, raw = parse_livox_custom(msg._buff)
+        stamp = rospy.Time(secs, nsecs)
         raw = raw[np.einsum('ij,ij->i', raw, raw) > 0.01]
         if len(raw) == 0:
             return
@@ -146,7 +165,7 @@ class ScanOdom:
         obs = pts[sel]
         ro = r[sel]
         scan = LaserScan()
-        scan.header.stamp = m.header.stamp
+        scan.header.stamp = stamp
         scan.header.frame_id = self.base_frame
         scan.angle_min = -math.pi
         scan.angle_increment = 2 * math.pi / self.n_beams

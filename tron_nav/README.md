@@ -10,6 +10,10 @@ Scripts-only ROS Noetic package (no build). It runs on the robot's Jetson next t
 | `launch/tron_nav.launch` | FAST-LIO + map_server + the two nodes + move_base. **Nothing moves the robot.** |
 | `tools/start_bridge.sh` | The only motion path: `bridge/tron_cmd_bridge.py` in ros mode. It runs at 30 Hz with a 0.3 s watchdog and a 3 m fence, and allows motion only in WALK status while localized. |
 | `tools/replay_test.sh` | Replays a bag offline on a separate ROS master (:11312). |
+| `scripts/tron_guard.py` | Last safety layer `/cmd_vel_nav → /cmd_vel`: it cuts forward motion if the scan shows something in the box in front of the robot (footprint + 0.25 m, longer when faster), and zeroes everything if the scan is stale. |
+| `scripts/tron_sim.py`, `launch/tron_sim.launch` | 2D home simulator with no robot and no Gazebo. It ray-casts a LiDAR on the map, moves the robot with the bridge's speed shaping, and drops a 0.4 m box where you click RViz *Publish Point*. |
+| `tools/run_sim_tests.sh`, `tools/sim_scenario.py` | Automatic A→B cases in the simulator, written as JSON reports. |
+| `tools/make_nav_map.py`, `maps/*_keepout.yaml` | Planning map: fills the sparse free floor and adds **virtual walls**: an allowed-area polygon, wall segments and forbidden zones. |
 | `rviz/tron_nav.rviz` | RViz for the Dell: *2D Pose Estimate* = A, *2D Nav Goal* = B. |
 
 ## Start (lab)
@@ -19,6 +23,15 @@ Scripts-only ROS Noetic package (no build). It runs on the robot's Jetson next t
 4. Check that the red obstacle points line up with the map walls. If they don't, use *2D Pose Estimate* at the robot's real position and heading.
 5. Stand the robot up (remote: L1+△). Make sure a person is watching and the area is clear. Then on the robot: `bash ~/tron_ws/tron_nav/tools/start_bridge.sh`
 6. *2D Nav Goal* = B. Stop: Ctrl+C in the bridge terminal (it sends zero), or use the remote's e-stop.
+
+## Home simulation (Dell, no robot)
+```bash
+export ROS_PACKAGE_PATH=~/tron_ws:$ROS_PACKAGE_PATH
+roslaunch tron_nav tron_sim.launch          # needs a roscore
+rviz -d ~/tron_ws/tron_nav/rviz/tron_nav.rviz
+```
+In RViz, *2D Pose Estimate* is A (near the start 0.1, 0.2, heading +x), *2D Nav Goal* is B, and *Publish Point* drops a box.
+To run the automatic cases: `bash ~/tron_ws/tron_nav/tools/run_sim_tests.sh`.
 
 ## Why not the LimX stack as is
 * **MID-360 upside down.** This is by design: LimX code flips it with `transform_base_pose = diag(1,-1,-1)`. FAST-LIO's world frame is therefore z-down. Our nodes apply the same flip.

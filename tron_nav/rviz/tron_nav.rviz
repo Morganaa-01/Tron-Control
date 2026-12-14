@@ -69,6 +69,15 @@ Visualization Manager:
       Name: Goal
       Enabled: true
       Topic: /move_base/current_goal
+    - Class: rviz/MarkerArray
+      Name: Sim boxes
+      Enabled: true
+      Marker Topic: /tron_sim/boxes
+    - Class: rviz/Pose
+      Name: Sim truth
+      Enabled: true
+      Topic: /tron_sim/truth
+      Shape: Axes
     - Class: rviz/TF
       Name: TF
       Enabled: false
@@ -84,6 +93,9 @@ Visualization Manager:
     - Class: rviz/SetGoal
       Topic: /move_base_simple/goal
     - Class: rviz/Measure
+    - Class: rviz/PublishPoint
+      Topic: /clicked_point
+      Single click: true
   Views:
     Current:
       Class: rviz/TopDownOrtho

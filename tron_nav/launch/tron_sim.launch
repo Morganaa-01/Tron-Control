@@ -1,0 +1,19 @@
+<launch>
+  <!-- Home test without the robot: 2D simulator + the real localizer + move_base.
+       RViz: 2D Pose Estimate = A, 2D Nav Goal = B, Publish Point = drop a 0.4 m box. -->
+  <arg name="map" default="$(find tron_nav)/maps/lab_1214.yaml"/>
+  <arg name="nav_map" default="$(find tron_nav)/maps/lab_1214_nav.yaml"/>
+  <arg name="start" default="[0.1, 0.2, 0.0]"/>
+  <arg name="min_x" default="0.3"/>
+
+  <node pkg="map_server" type="map_server" name="map_server" args="$(arg nav_map)"/>
+  <node pkg="tron_nav" type="tron_sim.py" name="tron_sim" output="screen">
+    <param name="map_yaml" value="$(arg map)"/>
+    <rosparam param="start" subst_value="true">$(arg start)</rosparam>
+    <param name="min_x" value="$(arg min_x)"/>
+  </node>
+  <node pkg="tron_nav" type="tron_localizer.py" name="tron_localizer" output="screen">
+    <param name="map_yaml" value="$(arg map)"/>
+  </node>
+  <include file="$(find tron_nav)/launch/move_base.launch"/>
+</launch>
