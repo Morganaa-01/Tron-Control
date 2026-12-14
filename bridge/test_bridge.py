@@ -20,9 +20,10 @@ GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 
 
 class FakeServer:
-    def __init__(self, greet=True):
+    def __init__(self, greet=True, status='WALK'):
         self.received = []  # (monotonic time, dict)
         self.greet = greet
+        self.status = status
         self.srv = socket.socket()
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.srv.bind(('127.0.0.1', 0))
@@ -39,9 +40,19 @@ class FakeServer:
         accept = base64.b64encode(hashlib.sha1(key + GUID.encode()).digest())
         conn.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
                      b'Sec-WebSocket-Accept: ' + accept + b'\r\n\r\n')
-        if self.greet:  # unmasked server text frame + a ping
-            msg = json.dumps({'title': 'notify_robot_info', 'data': {'status': 'WALK'}}).encode()
+        if self.greet:  # a ping, an unrelated text frame
+            msg = json.dumps({'title': 'notify_hello', 'data': {}}).encode()
             conn.sendall(bytes([0x81, len(msg)]) + msg + bytes([0x89, 0]))
+
+        def notifier():  # like the real motion host: status about 3 times a second
+            try:
+                while self.status:
+                    m = json.dumps({'title': 'notify_robot_info', 'data': {'status': self.status, 'battery': '65'}}).encode()
+                    conn.sendall(bytes([0x81, len(m)]) + m)
+                    time.sleep(0.3)
+            except OSError:
+                pass
+        threading.Thread(target=notifier, daemon=True).start()
         buf = b''
 
         def need(n):
@@ -108,7 +119,8 @@ def test_pulse_subprocess():
     moving = [t for t, m in server.received if m.get('title') == 'request_twist' and m['data']['x'] != 0]
     span = moving[-1] - moving[0] if moving else 0
     check(0.7 <= span <= 1.2, 'moving commands last ~1 s (%.2f s)' % span)
-    check('notify_robot_info' in open(log).read(), 'incoming messages are logged')
+    text = open(log).read()
+    check('robot status: WALK' in text and 'notify_hello' in text, 'robot status and other messages are logged')
 
 
 def test_watchdog_and_stop():
@@ -139,6 +151,21 @@ def test_watchdog_and_stop():
     check(not th.is_alive(), 'loop stops on shutdown')
 
 
+def run_pulse_against(status):
+    server = FakeServer(status=status)
+    subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '1.0',
+                    '--host', '127.0.0.1', '--port', str(server.port), '--log', ''], capture_output=True, text=True, timeout=20)
+    time.sleep(0.3)
+    return twists(server)
+
+
+def test_blocked_when_sitting_or_silent():
+    tw = run_pulse_against('DAMPING')
+    check(tw and all(m['data']['x'] == 0.0 for m in tw), 'DAMPING (sitting) status blocks motion, only zeros sent')
+    tw = run_pulse_against('')
+    check(tw and all(m['data']['x'] == 0.0 for m in tw), 'no robot status at all blocks motion')
+
+
 def test_dry_run():
     r = subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '0.5',
                         '--dry-run', '--host', '127.0.0.1', '--port', '9', '--log', ''],
@@ -155,6 +182,7 @@ def test_refused_pulse_length():
 if __name__ == '__main__':
     test_pulse_subprocess()
     test_watchdog_and_stop()
+    test_blocked_when_sitting_or_silent()
     test_dry_run()
     test_refused_pulse_length()
     print('RESULT', 'FAILED' if check.failed else 'ALL PASSED')

@@ -7,6 +7,7 @@ robot makes the watchdog stop the robot instead of leaving the last speed active
 Safety rules built in:
   * only `request_twist` is ever sent (no stand / walk / sit / stair / e-stop requests),
   * speeds are clamped (default 0.2 m/s forward/back, 0.5 rad/s turn); sideways y is always 0,
+  * motion only while the robot reports a fresh (<1 s) status that is not DAMPING / sitting / error,
   * watchdog: if no fresh /cmd_vel for --timeout seconds (default 0.3 s) it sends 0,
   * zero is sent on start, on Ctrl+C / SIGTERM and before exit,
   * --dry-run never opens the WebSocket; it prints what it would send.
@@ -32,6 +33,11 @@ import uuid
 
 ACCID = 'WF_TRON1A_441'
 URI_HOST, URI_PORT = '10.192.1.2', 5000
+# The motion host sends notify_robot_info about 3 times a second. Seen on 2026-12-14 while sitting:
+# {"status": "DAMPING", "imu": "OK", "motor": "OK", "battery": "65", "sw_version": "robot-tron1-r-3.5.10..."}
+STATUS_MAX_AGE = 1.0
+BLOCKED_STATUS = {'DAMPING'}
+BLOCKED_WORDS = ('EMG', 'ERR', 'FALL', 'SIT', 'DAMP', 'ZERO', 'CALIB', 'PREPAR')
 
 
 class MiniWebSocket:
@@ -148,6 +154,8 @@ class Bridge:
         self.state_lock = threading.Lock()
         self.stop = threading.Event()
         self.sent_zero_after_timeout = False
+        self.robot_status, self.status_time = '', -1e9
+        self.blocked_reason = ''
 
     def log(self, text):
         line = '%s %s' % (time.strftime('%H:%M:%S'), text)
@@ -156,7 +164,31 @@ class Bridge:
             self.log_file.write(line + '\n')
 
     def received(self, text):
+        try:
+            message = json.loads(text)
+        except ValueError:
+            message = {}
+        if message.get('title') == 'notify_robot_info':
+            data = message.get('data') or {}
+            status = str(data.get('status', ''))
+            with self.state_lock:
+                changed = status != self.robot_status
+                self.robot_status, self.status_time = status, time.monotonic()
+            if changed:
+                self.log('robot status: %s (battery %s%%, sw %s)'
+                         % (status, data.get('battery'), data.get('sw_version')))
+            return
         self.log('<< ' + text[:500])
+
+    def motion_allowed(self):
+        """Motion only while the motion host reports a fresh, non-blocking status."""
+        with self.state_lock:
+            status, age = self.robot_status, time.monotonic() - self.status_time
+        if age > STATUS_MAX_AGE:
+            return False, 'no fresh robot status'
+        if not status or status in BLOCKED_STATUS or any(w in status for w in BLOCKED_WORDS):
+            return False, 'robot status %s' % (status or 'unknown')
+        return True, ''
 
     def connect(self):
         if self.args.dry_run:
@@ -167,7 +199,16 @@ class Bridge:
 
     def send_twist(self, x, z):
         x, z = clamp(x, self.args.max_x), clamp(z, self.args.max_z)
-        message = {'accid': self.args.accid, 'title': 'request_twist',
+        if (x or z) and self.ws is not None:
+            allowed, why = self.motion_allowed()
+            if not allowed:
+                if why != self.blocked_reason:
+                    self.log('motion blocked (%s): sending zero instead' % why)
+                self.blocked_reason = why
+                x = z = 0.0
+            else:
+                self.blocked_reason = ''
+        message ={'accid': self.args.accid, 'title': 'request_twist',
                    'timestamp': int(time.time() * 1000), 'guid': str(uuid.uuid4()),
                    'data': {'x': round(x, 3), 'y': 0.0, 'z': round(z, 3)}}
         text = json.dumps(message)
