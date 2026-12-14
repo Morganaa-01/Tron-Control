@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""TRON1 2D localizer: scan-to-map matching on top of FAST-LIO odometry.
+
+Why: the LimX localization (FAST-LIO-Localization-QN) relies on ScanContext,
+which ignores the newest 30 keys (NUM_EXCLUDE_RECENT). A small room map has
+fewer keyframes than that (our lab map: 20), so it can never match. AMCL is
+not installed on the robot. This node needs only numpy + scipy.
+
+How:
+* Map: map_server yaml/pgm -> likelihood field (Gaussian of the distance to
+  the nearest occupied cell).
+* Start: RViz "2D Pose Estimate" (/initialpose) = where the robot really is
+  (point A). A correlative search (+-0.7 m, +-25 deg) snaps it onto the map.
+  /tron/global_localize (std_msgs/Empty) searches the whole map instead.
+* Tracking: FAST-LIO odometry is very accurate over metres. Every 0.5 s a
+  small search (+-0.15 m, +-4 deg) corrects the drift if the match is good.
+* Output: TF map -> odom (20 Hz) and /tron/loc_status (JSON string).
+  Until a pose is accepted, map -> odom is identity and localized=false.
+"""
+import json
+import math
+import os
+import threading
+import time
+from collections import deque
+
+import numpy as np
+import rospy
+import tf2_ros
+import yaml
+from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped
+from nav_msgs.msg import Odometry
+from scipy.ndimage import distance_transform_edt
+from sensor_msgs.msg import LaserScan
+from std_msgs.msg import Empty, String
+
+
+def read_pgm(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    tokens, pos = [], 0
+    while len(tokens) < 4:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        if data[pos:pos + 1] == b'#':
+            while data[pos:pos + 1] not in (b'\n', b''):
+                pos += 1
+            continue
+        start = pos
+        while not data[pos:pos + 1].isspace():
+            pos += 1
+        tokens.append(data[start:pos])
+    pos += 1
+    if tokens[0] != b'P5':
+        raise ValueError('only binary PGM (P5) maps are supported')
+    w, h, maxv = int(tokens[1]), int(tokens[2]), int(tokens[3])
+    img = np.frombuffer(data[pos:pos + w * h], dtype=np.uint8).reshape(h, w)
+    return img.astype(np.float64) / maxv
+
+
+def wrap(a):
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+def compose(a, b):
+    """2D pose composition a (+) b; poses are (x, y, yaw)."""
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return (a[0] + c * b[0] - s * b[1], a[1] + s * b[0] + c * b[1], wrap(a[2] + b[2]))
+
+
+def inverse(a):
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return (-c * a[0] - s * a[1], s * a[0] - c * a[1], -a[2])
+
+
+class LikelihoodMap:
+    def __init__(self, yaml_path, sigma):
+        with open(yaml_path) as f:
+            meta = yaml.safe_load(f)
+        img_path = meta['image']
+        if not os.path.isabs(img_path):
+            img_path = os.path.join(os.path.dirname(yaml_path), img_path)
+        img = read_pgm(img_path)
+        occ_p = img if meta.get('negate', 0) else 1.0 - img
+        self.occ = np.flipud(occ_p > meta.get('occupied_thresh', 0.65))   # row 0 = min y
+        self.free = np.flipud(occ_p < meta.get('free_thresh', 0.196))
+        self.res = float(meta['resolution'])
+        self.ox, self.oy = float(meta['origin'][0]), float(meta['origin'][1])
+        dist = distance_transform_edt(~self.occ) * self.res
+        self.field = np.exp(-(dist ** 2) / (2 * sigma ** 2)).astype(np.float32)
+        self.h, self.w = self.field.shape
+
+    def score(self, pts, poses):
+        """pts: Nx2 endpoints in body frame. poses: Kx3. Returns K mean scores."""
+        out = np.empty(len(poses), dtype=np.float64)
+        for i0 in range(0, len(poses), 4096):
+            P = poses[i0:i0 + 4096]
+            c, s = np.cos(P[:, 2])[:, None], np.sin(P[:, 2])[:, None]
+            x = P[:, 0:1] + c * pts[None, :, 0] - s * pts[None, :, 1]
+            y = P[:, 1:2] + s * pts[None, :, 0] + c * pts[None, :, 1]
+            ix = ((x - self.ox) / self.res).astype(np.int32)
+            iy = ((y - self.oy) / self.res).astype(np.int32)
+            ok = (ix >= 0) & (ix < self.w) & (iy >= 0) & (iy < self.h)
+            v = np.zeros(ix.shape, dtype=np.float32)
+            v[ok] = self.field[iy[ok], ix[ok]]
+            out[i0:i0 + 4096] = v.mean(axis=1)
+        return out
+
+    def search(self, pts, center, xy_half, xy_step, yaw_half, yaw_step):
+        d = np.arange(-xy_half, xy_half + 1e-9, xy_step)
+        a = np.arange(-yaw_half, yaw_half + 1e-9, yaw_step)
+        X, Y, A = np.meshgrid(center[0] + d, center[1] + d, center[2] + a, indexing='ij')
+        poses = np.c_[X.ravel(), Y.ravel(), A.ravel()]
+        sc = self.score(pts, poses)
+        k = int(np.argmax(sc))
+        return tuple(poses[k]), float(sc[k])
+
+    def free_cells(self, step_m):
+        k = max(1, int(round(step_m / self.res)))
+        iy, ix = np.nonzero(self.free[::k, ::k])
+        return np.c_[self.ox + (ix * k + 0.5) * self.res, self.oy + (iy * k + 0.5) * self.res]
+
+
+class Localizer:
+    def __init__(self):
+        self.map_frame = rospy.get_param('~map_frame', 'map')
+        self.odom_frame = rospy.get_param('~odom_frame', 'odom')
+        # Replay of the 14 Dec lab drive: correct pose scores 0.6-0.8, wrong candidates <= 0.50
+        self.min_score = rospy.get_param('~min_score', 0.55)       # accept a start pose
+        self.track_score = rospy.get_param('~track_score', 0.50)   # accept a tracking correction
+        self.lost_score = rospy.get_param('~lost_score', 0.25)     # below this for long -> lost
+        self.max_beams = int(rospy.get_param('~max_beams', 360))
+        yaml_path = rospy.get_param('~map_yaml')
+        self.map = LikelihoodMap(yaml_path, rospy.get_param('~sigma', 0.10))
+        rospy.loginfo('tron_localizer: map %s (%dx%d, %.2f m)', yaml_path, self.map.w, self.map.h, self.map.res)
+        self.lock = threading.Lock()
+        self.map_T_odom = (0.0, 0.0, 0.0)
+        self.localized = False
+        self.score = 0.0
+        self.bad_since = None
+        self.odoms = deque(maxlen=200)     # (t, x, y, yaw) odom -> body
+        self.scan = None
+        self.pending_init = None
+        self.pending_global = False
+        self.last_track = 0.0
+        self.tfb = tf2_ros.TransformBroadcaster()
+        self.pub_status = rospy.Publisher('/tron/loc_status', String, queue_size=2, latch=True)
+        self.pub_pose = rospy.Publisher('/tron/pose', PoseWithCovarianceStamped, queue_size=2)
+        rospy.Subscriber('/tron/odom', Odometry, self.on_odom, queue_size=50)
+        rospy.Subscriber('/tron/scan', LaserScan, self.on_scan, queue_size=1)
+        rospy.Subscriber('/initialpose', PoseWithCovarianceStamped, self.on_init, queue_size=1)
+        rospy.Subscriber('/tron/global_localize', Empty, self.on_global, queue_size=1)
+        rospy.Timer(rospy.Duration(0.05), self.publish_tf)
+        self.publish_status('waiting for 2D Pose Estimate')
+
+    # ---- inputs
+    def on_odom(self, m):
+        q = m.pose.pose.orientation
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        self.odoms.append((m.header.stamp.to_sec(), m.pose.pose.position.x, m.pose.pose.position.y, yaw))
+
+    def on_init(self, m):
+        q = m.pose.pose.orientation
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        self.pending_init = (m.pose.pose.position.x, m.pose.pose.position.y, yaw)
+        rospy.loginfo('tron_localizer: initial guess %.2f %.2f %.0f deg', *self.pending_init[:2], math.degrees(yaw))
+
+    def on_global(self, _):
+        self.pending_global = True
+
+    def odom_at(self, t):
+        if not self.odoms:
+            return None
+        best = min(self.odoms, key=lambda o: abs(o[0] - t))
+        if abs(best[0] - t) > 0.15:
+            return None
+        return best[1:]
+
+    def on_scan(self, m):
+        r = np.asarray(m.ranges, dtype=np.float64)
+        a = m.angle_min + m.angle_increment * np.arange(len(r))
+        ok = np.isfinite(r) & (r < 8.0)
+        r, a = r[ok], a[ok]
+        if len(r) < 30:
+            return
+        if len(r) > self.max_beams:
+            k = np.linspace(0, len(r) - 1, self.max_beams).astype(int)
+            r, a = r[k], a[k]
+        pts = np.c_[r * np.cos(a), r * np.sin(a)]
+        ob = self.odom_at(m.header.stamp.to_sec())
+        if ob is None:
+            return
+        if self.pending_global:
+            self.pending_global = False
+            self.global_localize(pts, ob)
+        elif self.pending_init is not None:
+            guess, self.pending_init = self.pending_init, None
+            self.init_localize(pts, ob, guess)
+        elif self.localized and m.header.stamp.to_sec() - self.last_track > 0.5:
+            self.last_track = m.header.stamp.to_sec()
+            self.track(pts, ob)
+
+    # ---- matching
+    def refine(self, pts, pose):
+        pose, sc = self.map.search(pts, pose, 0.06, 0.02, math.radians(1.5), math.radians(0.5))
+        return pose, sc
+
+    def accept(self, pose_map_body, odom_body, sc, why):
+        with self.lock:
+            self.map_T_odom = compose(pose_map_body, inverse(odom_body))
+            self.localized = True
+            self.score = sc
+            self.bad_since = None
+        self.publish_status(why, pose_map_body)
+
+    def init_localize(self, pts, ob, guess):
+        t0 = time.time()
+        pose, sc = self.map.search(pts, guess, 0.7, 0.05, math.radians(25), math.radians(1.5))
+        pose, sc = self.refine(pts, pose)
+        rospy.loginfo('tron_localizer: init search %.2fs score %.3f', time.time() - t0, sc)
+        if sc >= self.min_score:
+            self.accept(pose, ob, sc, 'localized from 2D Pose Estimate')
+        else:
+            with self.lock:
+                self.localized = False
+                self.score = sc
+            self.publish_status('NO MATCH near the 2D Pose Estimate (score %.2f). Try again, closer and with the right heading.' % sc)
+
+    def global_localize(self, pts, ob):
+        t0 = time.time()
+        cells = self.map.free_cells(0.1)
+        cands = []
+        yaws = np.arange(-math.pi, math.pi, math.radians(2))
+        sub = pts[::max(1, len(pts) // 250)]
+        for y0 in yaws:
+            poses = np.c_[cells, np.full(len(cells), y0)]
+            sc = self.map.score(sub, poses)
+            k = int(np.argmax(sc))
+            cands.append((float(sc[k]), tuple(poses[k])))
+        cands.sort(reverse=True)
+        best = (cands[0][1], cands[0][0])
+        pose, sc = self.map.search(pts, best[0], 0.15, 0.05, math.radians(3), math.radians(1))
+        pose, sc = self.refine(pts, pose)
+        rospy.loginfo('tron_localizer: global search %.1fs score %.3f', time.time() - t0, sc)
+        if sc >= self.min_score:
+            self.accept(pose, ob, sc, 'localized by global search - CHECK in RViz that it is right')
+        else:
+            self.publish_status('global search failed (score %.2f)' % sc)
+
+    def track(self, pts, ob):
+        with self.lock:
+            pred = compose(self.map_T_odom, ob)
+        pose, sc = self.map.search(pts, pred, 0.15, 0.025, math.radians(4), math.radians(0.5))
+        pose, sc = self.refine(pts, pose)
+        now = rospy.get_time()
+        if sc >= self.track_score:
+            jump = math.hypot(pose[0] - pred[0], pose[1] - pred[1])
+            if jump < 0.12:
+                self.accept(pose, ob, sc, 'tracking')
+                return
+        with self.lock:
+            self.score = sc
+            if sc < self.lost_score:
+                if self.bad_since is None:
+                    self.bad_since = now
+                elif now - self.bad_since > 5.0:
+                    self.localized = False
+        self.publish_status('tracking: weak match, keeping odometry', pred)
+
+    # ---- outputs
+    def publish_tf(self, _):
+        with self.lock:
+            x, y, yaw = self.map_T_odom
+        ts = TransformStamped()
+        ts.header.stamp = rospy.Time.now() + rospy.Duration(0.2)
+        ts.header.frame_id = self.map_frame
+        ts.child_frame_id = self.odom_frame
+        ts.transform.translation.x = x
+        ts.transform.translation.y = y
+        ts.transform.rotation.z = math.sin(yaw / 2)
+        ts.transform.rotation.w = math.cos(yaw / 2)
+        self.tfb.sendTransform(ts)
+
+    def publish_status(self, text, pose=None):
+        d = {'localized': self.localized, 'score': round(self.score, 3), 'msg': text}
+        if pose is not None:
+            d['pose'] = [round(pose[0], 3), round(pose[1], 3), round(math.degrees(pose[2]), 1)]
+            p = PoseWithCovarianceStamped()
+            p.header.stamp = rospy.Time.now()
+            p.header.frame_id = self.map_frame
+            p.pose.pose.position.x, p.pose.pose.position.y = pose[0], pose[1]
+            p.pose.pose.orientation.z = math.sin(pose[2] / 2)
+            p.pose.pose.orientation.w = math.cos(pose[2] / 2)
+            self.pub_pose.publish(p)
+        self.pub_status.publish(String(json.dumps(d)))
+
+
+if __name__ == '__main__':
+    rospy.init_node('tron_localizer')
+    Localizer()
+    rospy.spin()

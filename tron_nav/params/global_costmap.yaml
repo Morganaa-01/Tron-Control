@@ -1,0 +1,15 @@
+global_costmap:
+  global_frame: map
+  robot_base_frame: body
+  update_frequency: 2.0
+  publish_frequency: 1.0
+  transform_tolerance: 0.5
+  rolling_window: false
+  plugins:
+    - {name: static_layer, type: "costmap_2d::StaticLayer"}
+    - {name: obstacle_layer, type: "costmap_2d::ObstacleLayer"}
+    - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+  static_layer:
+    map_topic: /map
+    subscribe_to_updates: true
+    track_unknown_space: true     # unknown stays unknown -> GlobalPlanner allow_unknown:false never plans through gaps

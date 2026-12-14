@@ -1,0 +1,13 @@
+#!/bin/bash
+# The ONLY thing that lets move_base move TRON1. Start it when a person watches the robot,
+# the area is clear, the robot stands in walk mode and is localized in RViz.
+# Stop: Ctrl+C (sends zero), or the remote's e-stop.
+source /opt/ros/noetic/setup.bash
+source ~/catkin_ws/devel_isolated/setup.bash
+export ROS_MASTER_URI=${ROS_MASTER_URI:-http://10.192.1.3:11311}
+export ROS_IP=${ROS_IP:-10.192.1.3}
+cd ~/tron_bridge
+exec python3 tron_cmd_bridge.py ros --topic /cmd_vel \
+  --max-x ${MAX_X:-0.3} --min-x ${MIN_X:-0.3} \
+  --max-z ${MAX_Z:-0.5} --min-z ${MIN_Z:-0.0} \
+  --fence ${FENCE:-3} --require-localized --walk-mode-first "$@"

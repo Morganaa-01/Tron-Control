@@ -20,10 +20,11 @@ GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 
 
 class FakeServer:
-    def __init__(self, greet=True, status='WALK'):
+    def __init__(self, greet=True, status='WALK', odom_speed=None):
         self.received = []  # (monotonic time, dict)
         self.greet = greet
         self.status = status
+        self.odom_speed = odom_speed  # m/s of fake odometry along x, None = no odometry
         self.srv = socket.socket()
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.srv.bind(('127.0.0.1', 0))
@@ -47,12 +48,27 @@ class FakeServer:
         def notifier():  # like the real motion host: status about 3 times a second
             try:
                 while self.status:
-                    m = json.dumps({'title': 'notify_robot_info', 'data': {'status': self.status, 'battery': '65'}}).encode()
+                    m = json.dumps({'title': 'notify_robot_info', 'timestamp': time.time() * 1000 + 234000.5,
+                                    'data': {'status': self.status, 'battery': '65'}}).encode()
                     conn.sendall(bytes([0x81, len(m)]) + m)
                     time.sleep(0.3)
             except OSError:
                 pass
         threading.Thread(target=notifier, daemon=True).start()
+
+        def odometer():
+            x, t0 = 5.0, time.time()
+            try:
+                while self.odom_speed is not None:
+                    pos = [5.0 + self.odom_speed * (time.time() - t0), 1.0, 0.8]
+                    m = json.dumps({'title': 'notify_odom', 'data': {'pose_position': pos,
+                                    'twist_linear': [self.odom_speed, 0, 0], 'twist_angular': [0, 0, 0]}}).encode()
+                    conn.sendall(bytes([0x81, 126]) + struct.pack('!H', len(m)) + m if len(m) > 125
+                                 else bytes([0x81, len(m)]) + m)
+                    time.sleep(0.1)
+            except OSError:
+                pass
+        threading.Thread(target=odometer, daemon=True).start()
         buf = b''
 
         def need(n):
@@ -119,6 +135,7 @@ def test_pulse_subprocess():
     moving = [t for t, m in server.received if m.get('title') == 'request_twist' and m['data']['x'] != 0]
     span = moving[-1] - moving[0] if moving else 0
     check(0.7 <= span <= 1.2, 'moving commands last ~1 s (%.2f s)' % span)
+    check(len(moving) >= 27, 'streams at ~30 Hz (%d moving messages in 1 s)' % len(moving))
     text = open(log).read()
     check('robot status: WALK' in text and 'notify_hello' in text, 'robot status and other messages are logged')
 
@@ -128,7 +145,9 @@ def test_watchdog_and_stop():
     args = tb.main.__defaults__  # noqa: F841 (just to touch main)
     import argparse
     a = argparse.Namespace(host='127.0.0.1', port=server.port, accid='WF_TRON1A_441', max_x=0.2, max_z=0.5,
-                           timeout=0.3, rate=20.0, dry_run=False, verbose=False, log=None)
+                           timeout=0.3, rate=30.0, dry_run=False, verbose=False, log=None,
+                           min_x=0.0, deadband_x=0.03, deadband_z=0.02, fence=0.0,
+                           min_z=0.0, require_localized=False)
     b = tb.Bridge(a)
     b.connect()
     th = threading.Thread(target=b.loop, daemon=True)
@@ -166,6 +185,82 @@ def test_blocked_when_sitting_or_silent():
     check(tw and all(m['data']['x'] == 0.0 for m in tw), 'no robot status at all blocks motion')
 
 
+def test_walk_mode_and_odom():
+    server = FakeServer(status='WALK')
+    subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '0.5',
+                    '--odom', '--walk-mode-first', '--host', '127.0.0.1', '--port', str(server.port), '--log', ''],
+                   capture_output=True, text=True, timeout=20)
+    time.sleep(0.3)
+    titles = [m['title'] for _, m in server.received if m['title'] != '_pong']
+    first_twist = titles.index('request_twist') if 'request_twist' in titles else -1
+    check(titles[:2] == ['request_enable_odom', 'request_walk_mode'] and first_twist == 2,
+          'odom + walk mode are sent once, before any twist: %s' % titles[:3])
+    skew = [m['timestamp'] - t * 0 for t, m in server.received if m['title'] == 'request_twist']
+    now = time.time() * 1000
+    check(all(abs(m['timestamp'] - (now + 234000)) < 5000 for _, m in server.received if m['title'] == 'request_twist'),
+          'twist timestamps follow the motion host clock (+234 s)')
+    check(all(len(m['guid']) == 32 for _, m in server.received if 'guid' in m), 'guid is 32 hex chars like LimX')
+    server = FakeServer(status='DAMPING')
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '0.5',
+                        '--walk-mode-first', '--host', '127.0.0.1', '--port', str(server.port), '--log', ''],
+                       capture_output=True, text=True, timeout=20)
+    time.sleep(0.3)
+    titles = {m['title'] for _, m in server.received}
+    check('request_walk_mode' not in titles and r.returncode == 1, 'walk mode is never sent while sitting (DAMPING)')
+
+
+def test_speed_shaping():
+    import argparse
+    a = argparse.Namespace(max_x=0.3, min_x=0.2, deadband_x=0.03)
+    b = tb.Bridge.__new__(tb.Bridge)
+    b.args = a
+    vals = [b.shape_speed(v) for v in (0.0, 0.02, -0.02, 0.05, -0.12, 0.25, 0.3)]
+    check(vals == [0.0, 0.0, 0.0, 0.2, -0.2, 0.25, 0.3], 'start threshold: %s' % vals)
+
+
+def test_turn_shaping_and_localization_gate():
+    import argparse
+    a = argparse.Namespace(max_z=0.5, min_z=0.3, deadband_z=0.02, fence=0.0, require_localized=True)
+    b = tb.Bridge.__new__(tb.Bridge)
+    b.args = a
+    vals = [b.shape_turn(v) for v in (0.0, 0.01, 0.1, -0.2, 0.4)]
+    check(vals == [0.0, 0.0, 0.3, -0.3, 0.4], 'turn threshold: %s' % vals)
+    b.state_lock = threading.Lock()
+    b.robot_status, b.status_time = 'WALK', time.monotonic()
+    b.localized, b.loc_time = False, -1e9
+    check(b.motion_allowed()[0] is False, 'no localization status -> no motion')
+    b.localized, b.loc_time = False, time.monotonic()
+    check(b.motion_allowed()[0] is False, 'localized=false -> no motion')
+    b.localized, b.loc_time = True, time.monotonic()
+    check(b.motion_allowed()[0] is True, 'fresh localized=true + WALK -> motion allowed')
+    b.loc_time = time.monotonic() - 3
+    check(b.motion_allowed()[0] is False, 'stale localization (>2 s) -> no motion')
+
+
+def test_fence():
+    server = FakeServer(status='WALK', odom_speed=2.0)   # fake robot drifts away at 2 m/s
+    log = os.path.join(tempfile.mkdtemp(), 'f.log')
+    subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.2', '0', '2.5',
+                    '--fence', '1.0', '--host', '127.0.0.1', '--port', str(server.port), '--log', log],
+                   capture_output=True, text=True, timeout=20)
+    time.sleep(0.3)
+    msgs = [(t, m) for t, m in server.received if m['title'] in ('request_twist', 'request_enable_odom')]
+    check(msgs and msgs[0][1]['title'] == 'request_enable_odom', '--fence turns on odometry first')
+    moving = [t for t, m in msgs if m['title'] == 'request_twist' and m['data']['x'] != 0]
+    tw = [m for _, m in msgs if m['title'] == 'request_twist']
+    text = open(log).read()
+    check('FENCE' in text, 'fence trips when the robot is farther than 1 m')
+    check(moving and moving[-1] - moving[0] < 0.8, 'motion stops at the fence (%.2f s of motion at 2 m/s fake drift)'
+          % ((moving[-1] - moving[0]) if moving else 0))
+    check(all(m['data']['x'] == 0 for m in tw[-20:]), 'after the fence only zeros are sent')
+    server = FakeServer(status='WALK', odom_speed=None)  # no odometry at all
+    subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.2', '0', '0.5',
+                    '--fence', '3', '--host', '127.0.0.1', '--port', str(server.port), '--log', ''],
+                   capture_output=True, text=True, timeout=20)
+    time.sleep(0.3)
+    check(all(m['data']['x'] == 0 for m in twists(server)), 'with --fence but no odometry nothing moves')
+
+
 def test_dry_run():
     r = subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '0.5',
                         '--dry-run', '--host', '127.0.0.1', '--port', '9', '--log', ''],
@@ -182,7 +277,11 @@ def test_refused_pulse_length():
 if __name__ == '__main__':
     test_pulse_subprocess()
     test_watchdog_and_stop()
+    test_turn_shaping_and_localization_gate()
     test_blocked_when_sitting_or_silent()
+    test_walk_mode_and_odom()
+    test_speed_shaping()
+    test_fence()
     test_dry_run()
     test_refused_pulse_length()
     print('RESULT', 'FAILED' if check.failed else 'ALL PASSED')

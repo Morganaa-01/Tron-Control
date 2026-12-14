@@ -1,0 +1,19 @@
+# TRON1 wheel-foot, conservative box around the robot (body = LiDAR position, yaw-only frame)
+footprint: [[0.32, 0.28], [0.32, -0.28], [-0.32, -0.28], [-0.32, 0.28]]
+footprint_padding: 0.03
+obstacle_layer:
+  enabled: true
+  observation_sources: scan
+  scan:
+    sensor_frame: body
+    data_type: LaserScan
+    topic: /tron/scan
+    marking: true
+    clearing: true
+    inf_is_valid: true
+    obstacle_range: 3.0
+    raytrace_range: 3.5
+inflation_layer:
+  enabled: true
+  inflation_radius: 0.55
+  cost_scaling_factor: 6.0

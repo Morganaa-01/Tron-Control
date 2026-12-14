@@ -1,0 +1,27 @@
+# tron_nav: A→B navigation for TRON1 (wheel-foot, MID-360)
+
+Scripts-only ROS Noetic package (no build). It runs on the robot's Jetson next to the LimX workspace.
+
+| Part | What it does |
+|---|---|
+| `scripts/tron_scan_odom.py` | FAST-LIO `/Odometry` → 2D TF `odom→body` + `/tron/odom`. `/livox/lidar` → levelled obstacle scan `/tron/scan`. The floor is fitted on every scan; points 0.12–1.40 m above it count as obstacles. |
+| `scripts/tron_localizer.py` | Scan-to-map matching on a likelihood field + FAST-LIO odometry → TF `map→odom`, `/tron/loc_status`. It starts from RViz *2D Pose Estimate*, or a whole-map search (`/tron/global_localize`). |
+| `params/` | move_base settings: GlobalPlanner (`allow_unknown: false`, replans at 1 Hz) and DWA (max 0.3 m/s, forward only). The footprint is 0.64×0.56 m with 0.55 m inflation. |
+| `launch/tron_nav.launch` | FAST-LIO + map_server + the two nodes + move_base. **Nothing moves the robot.** |
+| `tools/start_bridge.sh` | The only motion path: `bridge/tron_cmd_bridge.py` in ros mode. It runs at 30 Hz with a 0.3 s watchdog and a 3 m fence, and allows motion only in WALK status while localized. |
+| `tools/replay_test.sh` | Replays a bag offline on a separate ROS master (:11312). |
+| `rviz/tron_nav.rviz` | RViz for the Dell: *2D Pose Estimate* = A, *2D Nav Goal* = B. |
+
+## Start (lab)
+1. TRON Control: clock check, then **Start LiDAR**. Do not start the LimX mapping or localization.
+2. Robot: `bash ~/tron_ws/tron_nav/tools/start_nav.sh`
+3. Dell: `ROS_MASTER_URI=http://10.192.1.3:11311 rviz -d ~/tron_nav/tron_nav.rviz`
+4. Check that the red obstacle points line up with the map walls. If they don't, use *2D Pose Estimate* at the robot's real position and heading.
+5. Stand the robot up (remote: L1+△). Make sure a person is watching and the area is clear. Then on the robot: `bash ~/tron_ws/tron_nav/tools/start_bridge.sh`
+6. *2D Nav Goal* = B. Stop: Ctrl+C in the bridge terminal (it sends zero), or use the remote's e-stop.
+
+## Why not the LimX stack as is
+* **MID-360 upside down.** This is by design: LimX code flips it with `transform_base_pose = diag(1,-1,-1)`. FAST-LIO's world frame is therefore z-down. Our nodes apply the same flip.
+* **No match.** `fast_lio_localization_sc_qn` finds candidates with ScanContext, which skips the newest 30 keys (`NUM_EXCLUDE_RECENT = 30`). A room-sized map has fewer keyframes (ours: 20), so it never matches and never publishes a correction.
+* **Height band.** The LimX `pointcloud_to_laserscan` band is −0.2…1.5 m in the sensor frame. The sensor is about 0.95 m above the floor, so only things taller than about 0.75 m were obstacles.
+* **Bridge.** LimX nav uses `max_vel_x` 2.0 and a velocity bridge with no timeout. We use our own bridge.

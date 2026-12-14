@@ -1,0 +1,16 @@
+<launch>
+  <!-- FAST-LIO odometry + TRON1 scan/odom front end + 2D localizer.
+       Needs the Livox driver running (TRON Control "Start LiDAR"). -->
+  <arg name="map" default="$(find tron_nav)/maps/lab_1214.yaml"/>
+  <arg name="fast_lio" default="true"/>
+
+  <include if="$(arg fast_lio)" file="$(find fast_lio)/launch/mapping_mid360.launch">
+    <arg name="rviz" value="false"/>
+  </include>
+
+  <node pkg="map_server" type="map_server" name="map_server" args="$(arg map)"/>
+  <node pkg="tron_nav" type="tron_scan_odom.py" name="tron_scan_odom" output="screen"/>
+  <node pkg="tron_nav" type="tron_localizer.py" name="tron_localizer" output="screen">
+    <param name="map_yaml" value="$(arg map)"/>
+  </node>
+</launch>
