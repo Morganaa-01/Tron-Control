@@ -1,0 +1,16 @@
+<launch>
+  <node pkg="map_server" type="map_server" name="campus_map_server"
+        args="$(find tron_control_campus)/campus_map.yaml" required="true">
+    <param name="frame_id" value="campus_map"/>
+    <remap from="map" to="/campus/map"/>
+    <remap from="map_metadata" to="/campus/map_metadata"/>
+  </node>
+  <node pkg="tron_control_campus" type="campus_nav.py" name="campus_nav_bridge" required="true" output="screen"/>
+  <node pkg="move_base" type="move_base" name="move_base" required="true" output="screen">
+    <!-- move_base only plans (make_plan) and keeps the costmaps; the bridge follows the path. -->
+    <remap from="cmd_vel" to="/campus/move_base_cmd_vel_unused"/>
+    <rosparam file="$(find tron_control_campus)/campus_nav.yaml"/>
+  </node>
+  <node pkg="rviz" type="rviz" name="campus_navigation_rviz"
+        args="-d $(find tron_control_campus)/campus_navigation.rviz"/>
+</launch>

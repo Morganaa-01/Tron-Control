@@ -1,3 +1,10 @@
+1.4.9 – WF_TRON1B indítása egy kattintással
+A Szimuláció fülön a WF_TRON1B indítása (Isaac Lab) gomb az üres
+tesztpályát és az rqt vezérlést indítja. A Dell működő, telepített
+limx_ws workspace-ét használja (ROS 11321, Gazebo 11357). A terminálból
+indított tesztet előtte állítsd le. Borulás után a Szimuláció leállítása
+gombbal állítsd le, majd indítsd újra.
+
 TRON CONTROL 1.4.8 — Jenna — Magyar / English — 2026-10-27
 
 AKTUÁLIS VERZIÓ
@@ -208,3 +215,19 @@ Candidates are not guaranteed robot launch entry points; inspect selection.
 Custom world selection applies only to world-only mode, not the robot launch.
 Fixed log-window title lookup for Gazebo and raw bag recording.
 Live GUI/ROS integration remains to be checked on the Dell and robot.
+
+Kábeles kapcsolat a Dell és egy második laptop között
+A Dell Wi-Fi-n a robothoz csatlakozik, Ethernet-kábelen egy másik
+laptophoz (pl. az MSI-hez). A laptop Wi-Fi-je közben az internetet adja,
+és SSH-n eléri a Dellt. Router nem kell.
+1. Kösd össze a két gépet a kábellel. Windows-on nem kell semmit
+   beállítani: magától 169.254.x.x címet kap.
+2. A Dellen a kábeles csatoló neve (pl. enp0s31f6):
+     nmcli -t -f DEVICE,TYPE,STATE device | grep ethernet
+3. Egyszer kell létrehozni, utána bedugáskor magától felkapcsol:
+     nmcli con add type ethernet ifname <NÉV> con-name msi-direkt \
+       ipv4.method link-local ipv6.method ignore && nmcli con up msi-direkt
+4. A Dell címe ezen a kábelen:
+     ip -4 addr show <NÉV>
+A kábeles kapcsolatnak nincs alapértelmezett útvonala, ezért a robot felé
+menő Wi-Fi-forgalmat nem zavarja.

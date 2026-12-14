@@ -1,3 +1,9 @@
+1.4.9 – One-click WF_TRON1B launch
+The Start WF_TRON1B (Isaac Lab) button opens the empty test world and
+rqt steering using the working installed limx_ws workspace (ROS 11321,
+Gazebo 11357). Stop any terminal-started test before launching. After a
+fall, use Stop simulation and launch it again.
+
 TRON CONTROL 1.4.8 — Jenna — Hungarian / English — 2026-10-27
 
 CURRENT VERSION
@@ -147,3 +153,19 @@ Candidates are not guaranteed robot launch entry points; inspect selection.
 Custom world selection applies only to world-only mode, not the robot launch.
 Fixed log-window title lookup for Gazebo and raw bag recording.
 Live GUI/ROS integration remains to be checked on the Dell and robot.
+
+Cable link between the Dell and a second laptop
+The Dell stays on the robot's Wi-Fi and is connected to another laptop
+(e.g. the MSI) with an Ethernet cable. The laptop keeps its own Wi-Fi for
+the internet and reaches the Dell over SSH. No router needed.
+1. Connect the two computers with the cable. Windows needs no setup: it
+   gives itself a 169.254.x.x address.
+2. On the Dell, the name of the wired interface (e.g. enp0s31f6):
+     nmcli -t -f DEVICE,TYPE,STATE device | grep ethernet
+3. Create it once; afterwards it comes up whenever the cable is plugged in:
+     nmcli con add type ethernet ifname <NAME> con-name msi-direkt \
+       ipv4.method link-local ipv6.method ignore && nmcli con up msi-direkt
+4. The Dell's address on the cable:
+     ip -4 addr show <NAME>
+The cable link has no default route, so it does not disturb the Wi-Fi
+traffic to the robot.

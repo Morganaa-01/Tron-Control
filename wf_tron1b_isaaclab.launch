@@ -1,0 +1,4 @@
+<launch>
+  <include file="$(find robot_hw)/launch/pointfoot_hw_sim.launch"/>
+  <param name="/PointfootCfg/control/action_scale_vel_lab" type="double" value="1.0"/>
+</launch>

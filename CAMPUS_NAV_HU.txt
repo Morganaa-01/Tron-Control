@@ -1,0 +1,144 @@
+Campus Heart A→B navigáció – csak Gazebo / ROS Noetic szimuláció
+
+FONTOS: ez a csomag kizárólag a helyi Gazebo-szimulációhoz készült
+(ROS master 127.0.0.1:11321). A valódi TRON-hoz nem csatlakozik, és ott
+nem is indul el. A Gazebóban mért értékek (fékút, sebességkövetés,
+elhaladási távolság) a valódi robotra NEM érvényesek.
+
+Követelmények a Dell gépen
+- A már működő WF_TRON1B Gazebo telepítés.
+- A CampusHeart_nav_vilag.zip pálya a korábban használt helyén
+  (~/Documents/Tron/CampusHeart_3D_with_walls/). A program ellenőrzi
+  a világfájl ellenőrzőösszegét, más világgal nem indítja a navigációt.
+- ROS navigációs csomagok:
+  sudo apt install ros-noetic-navigation ros-noetic-gazebo-plugins
+
+Telepítés
+1. Állítsd le a futó szimulációt.
+2. Csomagold ki a Documents mappába (~/Documents/TRON-Control-1.5.6/),
+   és a TRON-Control mappában futtasd: bash install.sh
+3. Indítsd el a TRON Controlt, és ellenőrizd, hogy a verziószám 1.5.6.
+A telepítő a futó programot a ~/.local/share/tron-control mappába
+másolja, és ikont tesz az asztalra. A Documents mappában maradnak a
+forrásfájlok és ez a leírás.
+
+Indítás
+1. Szimuláció fül → Campus Heart → állítsd a robotot a pillér melletti
+   A pontra (a nyílt tér felé nézzen), majd mentsd el a
+   „Jelenlegi hely mentése kezdőpontként” gombbal. Ezt egyszer kell
+   megtenni, utána minden indítás innen történik.
+2. Kattints az „A→B navigáció indítása” gombra. Kb. 30 s múlva a robot
+   stabilan áll, az RViz-ben látszik a térkép, a robot, a felső és az
+   alsó lidarok pontjai és a robot fölött az állapotfelirat.
+3. Az RViz „2D Nav Goal” eszközével kattints a B pontra, és húzással
+   állítsd be az érkezési irányt. Legjobb, ha az irány nagyjából
+   megegyezik a haladási iránnyal: egy 180°-os fordulás a célban
+   20–40 cm pontatlanságot okozhat.
+4. Új cél bármikor adható, felülírja az előzőt. Falra, akadályra vagy
+   a térképen kívülre adott célt a program azonnal elutasítja
+   („rejected: …”), és a robot megáll. A célnak legalább 45 cm-re kell
+   lennie a térkép falaitól. A menet közben letett akadályokat ez nem
+   nézi: ha a cél azokon van, 30 s után áll meg („no free path”).
+5. Menet közbeni megállítás: TRON Control → „■ Navigáció megállítása”.
+   A robot lassít, megáll, és a helyén marad; új céllal folytatható.
+6. Leállítás: TRON Control → Szimuláció leállítása. A teljes Gazebo
+   világ-reset korábban összeomlást okozott: helyette indítsd újra a
+   szimulációt.
+
+Hogyan működik
+- A move_base csak tervez: a térképből és a lidarok élő akadályaiból
+  félmásodpercenként új útvonalat számol a B pontig (/campus/plan).
+- A hídprogram (campus_nav.py) követi az útvonalat, és minden parancsot
+  a saját biztonsági rétegén enged át:
+  - előre, illetve hátra csak akkor megy, ha a fékúttal együtt is
+    szabad az út; helyben fordulni mindig szabad;
+  - mindhárom lidarnak frissnek kell lennie (szimulációs időben 0,45 s,
+    valós időben legfeljebb 2 s), különben megáll; lassú Gazebo ettől
+    még nem állítja meg;
+  - ha a robot megdől (0,24 rad felett), parancsot nem ad tovább;
+  - álló helyzetben tartja a helyét és az irányát (a TRON vezérlője
+    nulla parancsnál kb. 4 cm/s-mal hátrakúszik).
+- Sebességhatárok: előre 0,20 m/s, hátra 0,10 m/s, fordulás 0,20 rad/s.
+
+Állapotfelirat az RViz-ben (és a /campus/nav_status témán)
+  idle: waiting for a goal ........ nincs cél, a robot áll
+  planning ........................ útvonaltervezés indul
+  driving ......................... halad az útvonalon
+  turning towards the path ........ helyben fordul az útvonal felé
+  waiting: obstacle in the direction of travel
+                                    akadály van előtte, fékez és vár
+  waiting: backing out of a tight spot
+                                    túl közel van valamihez, kicsit hátrál
+  no path ......................... most nincs szabad út, újratervez
+  turning at the goal / settling at the goal
+                                    a célban beáll a kért irányba
+  arrived at the goal ............. megérkezett, áll
+  stopped: no free path to the goal, set a new goal
+                                    30 s-ig nem volt szabad út: feladta, áll
+  stopped: no progress towards the goal, set a new goal
+                                    120 s alatt nem jutott közelebb: feladta, áll
+  stopped: navigation cancelled, set a new goal
+                                    a „Navigáció megállítása” gombra megállt
+  rejected: the goal is in or too close to a wall or obstacle, choose a free spot
+  rejected: the goal is outside the map, choose a free spot
+                                    a célra nem lehet menni, a robot áll
+  stopped: no fresh scan from ... . valamelyik lidar adata hiányzik/régi
+  stopped: robot is tilted or down  a robot megdőlt vagy eldőlt
+  stopped: no fresh pose from Gazebo
+
+Próbák a Gazebóban (ebben a sorrendben)
+1. Álló helyzet: indítás után 1 percig ne adj célt. A robot nem
+   mozdulhat el néhány cm-nél többet.
+2. Szabad A→B út, majd stabil megállás B-ben.
+3. Menet közben tegyél egy széket (vagy dobozt) az útvonalra: az
+   útvonal az RViz-ben megváltozik, a robot kikerüli.
+4. Mozgass egy hengert (ember) keresztben a robot előtt: a robot fékez
+   vagy kitér, utána folytatja.
+5. Zárd el teljesen az átjárót: ha van más út, azon megy; ha nincs,
+   „stopped: no free path…” felirattal megáll.
+A Gazebo Insert fülén lévő tárgyaknak ütközési geometriával kell
+rendelkezniük, különben a lidar nem látja őket.
+
+FIGYELEM: futó szimulációban ne törölj tárgyat a Gazebóban. A Gazebo 11
+ilyenkor összeomolhat („Assertion px != 0 failed … physics::Link”).
+A felesleges akadályt húzd a pálya szélére, vagy indítsd újra a
+szimulációt: újraindításkor minden berakott tárgy eltűnik.
+
+Sétáló ember
+Egy 1,7 m magas narancssárga henger oda-vissza sétál két pont között.
+A térkép alapján csak a szabad padlón jár (35 cm-re a falaktól és a
+lelátótól).
+TRON Control, Szimuláció fül, „Sétáló ember útvonala” sor (futó A→B
+navigáció mellett):
+- x1, y1, x2, y2: a két végpont méterben, seb.: 0,1–1,5 m/s.
+  Alapból a folyosón keresztben sétál (-8,4 -4,4 → -8,4 0,5, 0,6 m/s);
+  a falba eső részt a program levágja.
+- „▷ Sétáló ember”: elindul.
+- „■ Ember megállítása”: ott marad, ahol épp van, és álló akadályként
+  tovább látja a robot (kikerüli vagy megáll előtte).
+- „✕ Ember eltüntetése”: kiviszi a pályáról (a Gazebo-összeomlás miatt
+  nem törli, csak messzire teszi; következő indításkor újra előjön).
+  Sétálás közben is megnyomható: előbb megállítja, aztán eltünteti.
+- Új útvonalhoz állítsd meg, írd át a számokat, és indítsd újra: az
+  ember az új útvonal elejére ugrik.
+- A szimuláció leállításakor az ember is leáll.
+- Mellette látszik az állapota (sétál / megállt, akadályként ott áll /
+  eltüntetve / hibával leállt).
+- Az 1.5.5-ös változat embere a Gazebo ablakában a megállítás után
+  „szellemként” ott maradhatott, pedig a pályán már nem volt (ezért ment
+  át rajta a robot). Ha még ilyen szellem látszik, indítsd újra a
+  szimulációt.
+Tájékozódás: az A pont kb. (-12,8; -2,2), a B kb. (-4,0; -2,6). Az x
+A-tól B felé nő, az y a folyosón keresztben (a folyosó kb. y = -4,0 és
+-1,4 között szabad). Pl. a B előtt keresztben: -5,5 -4,5 -5,5 0,5.
+Terminálból is indítható:
+  source /opt/ros/noetic/setup.bash
+  export ROS_MASTER_URI=http://127.0.0.1:11321
+  python3 ~/.local/share/tron-control/walker.py [x1 y1 x2 y2 sebesség]
+  python3 ~/.local/share/tron-control/walker.py --park   (eltüntetés)
+
+Naplók
+- ~/.local/state/tron-control/campus_motion.csv: a kért, a tervezett és
+  a ténylegesen mért sebesség 20 Hz-en, és a megállás oka.
+- A szimuláció kimenete a TRON Control naplójában.
+- A sétáló ember kimenete: ~/.local/state/tron-control/walker_*.log

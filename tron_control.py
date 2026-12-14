@@ -9,12 +9,13 @@ import queue
 import re
 import shlex
 import subprocess
+import tempfile
 import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-APP_VERSION = '1.4.9'
-RELEASE_DATE = '2026-10-27'
+APP_VERSION = '1.5.6'
+RELEASE_DATE = '2026-12-01'
 
 def status_color(text):
     if text.startswith('!'): return '#c62828'
@@ -156,7 +157,7 @@ def environment(ip):
     return 'source ' + shlex.quote(SETUP) + ' && export ROS_MASTER_URI=' + shlex.quote('http://' + ip + ':11311') + ' ROS_IP=' + shlex.quote(ip) + ' && unset ROS_HOSTNAME && '
 
 
-LANGUAGE = 'en'
+LANGUAGE = 'hu'
 TRANSLATIONS = {'TRON Control • Jenna': 'TRON Control • Jenna', 'Kapcsolódás → LiDAR → térképezés → mentés → másolás': 'Connect → LiDAR → mapping → save → copy', '⚿  SSH beállítása': '⚿  Set up SSH', '↻  Állapot frissítése': '↻  Refresh status', '▤  Térképmappa': '▤  Map folder', 'Robot IP:': 'Robot IP:', '①  Kapcsolat ellenőrzése': '①  Check connection', 'SSH és robotóra ellenőrzése.': 'Check SSH and the robot clock.', '②  ROS központ indítása': '②  Start ROS master', 'A LiDAR külön ROS központja: 10.192.1.3:11311.': 'Separate LiDAR ROS master on the selected robot IP.', '③  LiDAR indítása': '③  Start LiDAR', 'Livox MID-360 • pontfelhő és IMU.': 'Livox MID-360 • point cloud and IMU.', '④  Térképezés indítása': '④  Start mapping', 'FAST-LIO • minden felvétel külön mappába kerül.': 'FAST-LIO • each new recording gets a separate file.', '⑤  Élő térkép megnyitása': '⑤  Open live map', 'RViz a Dell gépen; a mentett beállítás kiválasztható.': 'RViz on the Dell; choose a saved configuration.', '⑥  Leállítás és mentés': '⑥  Stop and save', 'Csak az itt indított FAST-LIO-t állítja le szabályosan.': 'Gracefully stops only FAST-LIO started here.', '⑦  Mentett térkép másolása': '⑦  Copy saved map', 'Ellenőrzött másolat a Dellre, SHA-256 összehasonlítással.': 'Copy to the Dell with SHA-256 verification.', '— nincs ellenőrizve': '— not checked', 'Új térkép neve:': 'New map name:', 'Másolás célja:': 'Copy destination:', 'Tallózás…': 'Browse…', 'RViz-beállítás…': 'RViz configuration…', 'Mentés: egy PCD a leállításkor; addig RAM-ban gyűlik. Először rövid próba.': 'Saving: recorded points stay in memory until mapping stops. Start with a short test.', 'Napló • a zöld állapotot a ROS ellenőrzése igazolja, nem pusztán a gombnyomás.': 'Log • ROS checks confirm the running status; clicking a button alone does not.', 'Első használat: SSH beállítása, majd Kapcsolat ellenőrzése. A jelszót nem tároljuk.\nA már meglévő Jenna_test_map.pcd másolásához a 7. gombot válaszd.\n': 'First use: Set up SSH, then Check connection. Your password is not stored.\nTo copy the existing Jenna_test_map.pcd, use button 7.\n', 'HIBA: ': 'ERROR: ', 'Folyamatban': 'In progress', 'Várd meg az aktuális művelet végét.': 'Wait for the current operation to finish.', 'IP-cím': 'IP address', 'Érvényes IPv4-címet adj meg.': 'Enter a valid IPv4 address.', 'SSH-parancs sikertelen': 'SSH command failed', '… ellenőrzés': '… checking', 'A ROS workspace nem található.': 'ROS workspace was not found.', 'Robot elérhető. Robotóra: ': 'Robot reachable. Robot clock: ', '● SSH elérhető': '● SSH reachable', '● ROS központ elérhető': '● ROS master reachable', '○ nem elérhető': '○ unreachable', '● node válaszol': '● node responding', '○ nem fut': '○ not running', ': üzenet érkezik.\n': ': messages received.\n', ': 5 másodperc alatt nincs üzenet.\n': ': no messages within 5 seconds.\n', 'Térképnév': 'Map name', 'Angol betűk, számok, kötőjel és aláhúzás; legfeljebb 80 karakter.': 'Use English letters, digits, hyphens or underscores; up to 80 characters.', '● már fut': '● already running', '● már fut (külső)': '● running externally', 'Előbb indítsd el a LiDAR-t.': 'Start LiDAR first.', '… indul': '… starting', 'A folyamat kilépett; részletek a naplóban.': 'The process exited; see the log for details.', '● működik (itt indult)': '● running (started here)', 'Az indulás még nincs igazolva. Használd az Állapot frissítése gombot.': 'Startup has not been confirmed yet. Click Refresh status.', '○ leállt (%s)': '○ stopped (%s)', 'Térképezés': 'Mapping', 'Csak az ebből az ablakból indított térképezést tudom leállítani. A korábbi mentés másolásához használd a 7. gombot.': 'Only mapping started from this window can be stopped here. Use button 7 to copy an existing map.', '… leállítás / írás': '… stopping / writing', 'A leállítás még tart. Nem küldtem kényszerleállítást. Nézd meg a naplót; ne zárd be az ablakot.': 'Shutdown is still in progress. No forced stop was sent. Check the log and keep this window open.', 'Az SSH/roslaunch hibával lépett ki; a scans.pcd-t külön ellenőrizni kell.': 'SSH/roslaunch exited with an error; scans.pcd needs a separate check.', '● méret ellenőrizve': '● file size verified', 'Mentve saját néven: ': 'Saved with a unique name: ', '\nPCD-ellenőrzés: ': '\nPCD verification: ', 'Meglévő térkép': 'Existing map', 'Roboton lévő felvételmappa vagy régi fájl neve (.pcd nélkül):': 'File name on robot (without .pcd):', 'Név': 'Name', 'Csak angol betű, szám, kötőjel és aláhúzás.': 'Use only English letters, digits, hyphens and underscores.', 'Már létezik a célfájl: ': 'Destination already exists: ', '… másolás; várj': '… copying; please wait', 'Másolás indul: %.2f GB. Maradj a robot Wi-Fi-jén.\n': 'Copying %.2f GB. Stay connected to the robot Wi-Fi.\n', 'Másolási hiba': 'Copy failed', 'Eltérő fájlméret': 'File size mismatch', '… SHA-256 ellenőrzés': '… checking SHA-256', 'Eltérő SHA-256 ellenőrzőösszeg': 'SHA-256 checksum mismatch', '● másolat ellenőrizve': '● copy verified', 'Kész, azonos SHA-256: ': 'Done, matching SHA-256: ', 'RViz beállítás': 'RViz configuration', '↗ megnyitás kérve': '↗ launch requested', 'Még futnak folyamatok': 'Processes are still running', 'Az ablakot nyitva tartom. Előbb mentsd a térképet. A ROS/LiDAR folyamatok leállításához használd a lenti lehetőséget.': 'This window will stay open. Save the map first. Use the next option to stop ROS/LiDAR processes.', 'Munkamenet vége': 'End session', 'Leállítsam az itt indított LiDAR-t és ROS központot? A külső folyamatokhoz nem nyúlok.': 'Stop LiDAR and ROS master started here? External processes will be left running.', 'Az itt indított folyamatok leálltak. Most bezárhatod az ablakot.\n': 'Processes started here have stopped. You can close this window now.\n', 'Nyelv / Language:': 'Nyelv / Language:'}
 TRANSLATIONS.update({'▣  Robot terminál': '▣  Robot terminal', '▣ Napló': '▣ Log', 'Jelszó: az SSH beállítása gomb termináljában. Gépeléskor nem látszanak karakterek.': 'Password: enter it in the Set up SSH terminal. Typed characters are not displayed.', 'A ROS, LiDAR és FAST-LIO egyszerre fut. A külön naplóterminálok bezárása nem állítja le őket.': 'ROS, LiDAR and FAST-LIO run concurrently. Closing their log terminals does not stop them.', 'Ehhez a folyamathoz még nincs saját napló. Ha külső terminálban fut, ott követhető.': 'No managed log yet. If started externally, follow it in its original terminal.', 'Naplóterminál nem nyitható meg: ': 'Could not open log terminal: ', 'NAPLÓABLAK — csak megfigyelés. A leállítást és mentést a vezérlőablakban végezd.\n': 'LOG WINDOW — viewing only. Stop and save from the control window.\n', 'Robot terminál: a kézi parancsok nem kerülnek az alkalmazás folyamatkezelésébe.\n': 'Robot terminal: manual commands are not managed by the application.\n', 'Folyamat kilépési kódja: ': 'Process exit code: '})
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
@@ -201,8 +202,52 @@ REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 TRANSLATIONS.update({'■ Minden folyamat leállítása és mentés':'■ Stop all processes and save'})
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 
+TRANSLATIONS.update({
+    'Helyi ROS master: 127.0.0.1:11321': 'Local ROS master: 127.0.0.1:11321',
+    '▷ Campus Heart indítása (WF_TRON1B)': '▷ Start Campus Heart (WF_TRON1B)',
+    '▷ WF_TRON1B indítása (Isaac Lab)': '▷ Start WF_TRON1B (Isaac Lab)',
+    'A WF_TRON1B gomb az üres tesztpályát és az rqt vezérlést indítja.':
+        'The WF_TRON1B button opens the empty test world and rqt steering.',
+})
 TRANSLATIONS.update({'▷ Világ indítása ROBOT NÉLKÜL': '▷ Start world WITHOUT ROBOT', '▦ Akadályos világ ROBOT NÉLKÜL': '▦ Obstacle world WITHOUT ROBOT', 'Telepített Gazebo-indítók keresése': 'Find installed Gazebo launches', 'Nem találtam Gazebo launch fájlt. Ellenőrizd a workspace útvonalát.': 'No Gazebo launch found. Check the workspace path.', 'Válaszd ki a TRON1 indítójának sorszámát:': 'Select the number of the TRON1 launch:', 'RViz alapnézet visszaállítása': 'Reset RViz live view', 'A következő RViz indítás a TRON1 élő pontfelhőnézetét használja.\n': 'Next RViz launch will use the TRON1 live point cloud view.\n', 'Nincs friss térképpontfelhő. Ellenőrizd a kapcsolatot, majd indítsd el a LiDAR-t és a térképezést.': 'No fresh mapped cloud. Check connection, then start LiDAR and mapping.', 'A TRON1 modellhez a TRON1 szimuláció indítása gombot használd. A modell saját launch fájlja határozza meg a világát.': 'Use Start TRON1 simulation for the model. Its launch file determines the world.'})
 REVERSE={v:k for k,v in TRANSLATIONS.items()}
+
+TRANSLATIONS.update({
+    'Gazebo leállítása…': 'Stopping Gazebo…',
+    'A szimuláció fut.': 'Simulation is running.',
+    'A szimuláció áll.': 'Simulation is idle.',
+    'A szimuláció leállt.': 'Simulation stopped.',
+    'A szimuláció hibával leállt. Nézd meg a naplót.': 'Simulation exited with an error. Check the log.',
+    'Nem sikerült leállítani a szimulációt.': 'Could not stop the simulation.',
+    'Jelenlegi hely mentése kezdőpontként': 'Save current position as start',
+    'A→B navigáció indítása': 'Start A→B navigation',
+    'Előbb indítsd el a Campus Heart szimulációt.': 'Start the Campus Heart simulation first.',
+    'A Campus Heart kezdőpontja mentve.': 'Campus Heart start position saved.',
+    'Nem sikerült beolvasni a robot helyét a Gazebóból.': 'Could not read the robot position from Gazebo.',
+    '■ Navigáció megállítása': '■ Stop navigation',
+    'A navigáció nem fut.': 'Navigation is not running.',
+    'Nem sikerült megállítani a navigációt.': 'Could not stop the navigation.',
+    'Sétáló ember útvonala (m):': 'Walking person route (m):',
+    'seb. m/s': 'speed m/s',
+    '▷ Sétáló ember': '▷ Walking person',
+    '■ Ember megállítása': '■ Stop person',
+    '✕ Ember eltüntetése': '✕ Remove person',
+    'A sétáló ember nem állt meg. Próbáld újra.': 'The walking person did not stop. Try again.',
+    'Sétáló ember eltüntetése kérve.': 'Removing the walking person.',
+    '… eltüntetés': '… removing',
+    '■ megállt, akadályként ott áll': '■ stopped, standing there as an obstacle',
+    '○ eltüntetve': '○ removed',
+    'Előbb indítsd el az A→B navigációt.': 'Start the A→B navigation first.',
+    'A sétáló ember már fut. Új útvonalhoz előbb állítsd meg.': 'The walking person is already running. Stop it first for a new route.',
+    'Sétáló ember indítva.': 'Walking person started.',
+    '● sétál': '● walking',
+    '! hibával leállt: ': '! stopped with an error: ',
+    'A sétáló ember minden mezőjébe számot írj.': 'Every walker field must be a number.',
+    'A sétálás sebessége 0,1 és 1,5 m/s között lehet.': 'Walking speed must be between 0.1 and 1.5 m/s.',
+    'A két pont legalább 0,5 m-re legyen egymástól.': 'The two walker points must be at least 0.5 m apart.',
+    'A navigáció megállítva: a robot lassít és áll.\n': 'Navigation stopped: the robot slows down and stands.\n',
+})
+REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 
 class App:
 
@@ -226,6 +271,15 @@ class App:
         self.bag_pending = None
         self.bag_saved = None
         self.sim_process = None
+        self.sim_stop_process = None
+        self.sim_stop_lock = threading.Lock()
+        self.sim_launch_dir = None
+        self.campus_world = None
+        self.campus_navigation = False
+        self.campus_position_pending = False
+        self.walker_process = None
+        self.walker_log = None
+        self.walker_mode = None
         self.status = {}
         self.buttons = {}
         data = {}
@@ -234,8 +288,8 @@ class App:
         except (OSError, ValueError):
             pass
         global LANGUAGE
-        LANGUAGE = data.get('language', 'en')
-        if LANGUAGE not in ('hu', 'en'): LANGUAGE = 'en'
+        LANGUAGE = data.get('language', 'hu')
+        if LANGUAGE not in ('hu', 'en'): LANGUAGE = 'hu'
         self.language = tk.StringVar(value='Magyar' if LANGUAGE == 'hu' else 'English')
         self.ip = tk.StringVar(value=data.get('ip', '10.192.1.3'))
         self.name = tk.StringVar(value='Jenna_test_' + time.strftime('%Y%m%d_%H%M%S'))
@@ -243,6 +297,7 @@ class App:
         self.sim_workspace = tk.StringVar(value=data.get('sim_workspace', str(Path.home()/'limx_ws')))
         self.sim_launch = tk.StringVar(value=data.get('sim_launch',''))
         self.sim_world = tk.StringVar(value='')
+        self.campus_starts = data.get('campus_starts', {})
         self.rviz_config = tk.StringVar(value=data.get('rviz', ''))
         style = ttk.Style()
         style.theme_use('clam')
@@ -332,14 +387,51 @@ class App:
         ttk.Button(tools,text=tr('▣ Napló'),command=lambda:self.open_process_terminal('bag')).pack(anchor='w',pady=8)
         ttk.Label(tools,text=tr('Nyers adatok: LiDAR + IMU, opcionálisan TF és Odometry. 1 GiB-os részek.\nA térképezés és a nyers rögzítés külön indul és külön áll le.\nA műveletek eredménye a Robot fül naplójában látható.'),wraplength=950).pack(anchor='w',pady=12)
         ttk.Label(simulation,text=tr('SZIMULÁCIÓ • csak a Dell gépen'),style='Title.TLabel').pack(anchor='w',pady=10)
-        ttk.Label(simulation,text=tr('Külön ROS: 127.0.0.1:11321 • Gazebo: 11355\nAz üres világ robot nélkül is használható. A TRON1 modellhez válaszd ki a már telepített Gazebo launch fájlt.'),wraplength=950).pack(anchor='w',pady=10)
+        # Kept at the top so stopping never needs scrolling or a taller window.
+        stop_row = ttk.Frame(simulation)
+        stop_row.pack(anchor='w', pady=(0, 10))
+        self.sim_stop_button = ttk.Button(stop_row, text=tr('■ Szimuláció leállítása'),
+                                          command=self.stop_simulation, width=40)
+        self.sim_stop_button.pack(side='left')
+        self.sim_status = tk.StringVar()
+        ttk.Label(stop_row, textvariable=self.sim_status).pack(side='left', padx=10)
+        self.sim_stop_progress = ttk.Progressbar(stop_row, mode='indeterminate', length=90)
+        ttk.Label(simulation, text=tr('Helyi ROS master: 127.0.0.1:11321')).pack(anchor='w', pady=10)
         ttk.Label(simulation,text=tr('Helyi workspace:')).pack(anchor='w')
         ttk.Entry(simulation,textvariable=self.sim_workspace,width=85).pack(anchor='w',pady=5)
+        ttk.Button(simulation, text=tr('▷ WF_TRON1B indítása (Isaac Lab)'),
+                   command=lambda: self.start_simulation(wheelfoot=True), width=40).pack(anchor='w', pady=5)
+        campus_row = ttk.Frame(simulation)
+        campus_row.pack(anchor='w', pady=5)
+        ttk.Button(campus_row, text=tr('▷ Campus Heart indítása (WF_TRON1B)'),
+                   command=lambda: self.start_simulation(campus_heart=True), width=40).pack(side='left')
+        ttk.Button(campus_row, text=tr('Jelenlegi hely mentése kezdőpontként'),
+                   command=self.save_campus_start).pack(side='left', padx=(10, 0))
+        ttk.Button(campus_row, text=tr('A→B navigáció indítása'),
+                   command=lambda: self.start_simulation(campus_heart=True, navigation=True)).pack(side='left', padx=(10, 0))
+        ttk.Button(campus_row, text=tr('■ Navigáció megállítása'),
+                   command=self.cancel_campus_navigation).pack(side='left', padx=(10, 0))
+        from local_tools import WALKER_DEFAULT
+        walker_row = ttk.Frame(simulation)
+        walker_row.pack(anchor='w', pady=5)
+        ttk.Label(walker_row, text=tr('Sétáló ember útvonala (m):')).pack(side='left')
+        self.walker_fields = []
+        for label, value in zip(('x1', 'y1', 'x2', 'y2', tr('seb. m/s')), WALKER_DEFAULT):
+            ttk.Label(walker_row, text=label).pack(side='left', padx=(8, 2))
+            field = tk.StringVar(value='%g' % value)
+            ttk.Entry(walker_row, textvariable=field, width=6).pack(side='left')
+            self.walker_fields.append(field)
+        ttk.Button(walker_row, text=tr('▷ Sétáló ember'), command=self.start_walker).pack(side='left', padx=(12, 0))
+        ttk.Button(walker_row, text=tr('■ Ember megállítása'), command=self.stop_walker).pack(side='left', padx=(6, 0))
+        ttk.Button(walker_row, text=tr('✕ Ember eltüntetése'), command=self.remove_walker).pack(side='left', padx=(6, 0))
+        self.walker_status = tk.StringVar()
+        ttk.Label(walker_row, textvariable=self.walker_status).pack(side='left', padx=10)
+        ttk.Label(simulation, text=tr('A WF_TRON1B gomb az üres tesztpályát és az rqt vezérlést indítja.')).pack(anchor='w', pady=5)
         ttk.Label(simulation,text=tr('TRON1 Gazebo indítófájl:')).pack(anchor='w')
         ttk.Entry(simulation,textvariable=self.sim_launch,width=85).pack(anchor='w',pady=5)
         ttk.Button(simulation,text=tr('Telepített Gazebo-indítók keresése'),command=self.find_sim_launch).pack(anchor='w',pady=5)
         ttk.Button(simulation,text=tr('Indítófájl kiválasztása'),command=self.pick_sim_launch).pack(anchor='w',pady=5)
-        for label,action in [('▷ Világ indítása ROBOT NÉLKÜL',lambda:self.start_simulation(False)),('▣ TRON1 szimuláció indítása',lambda:self.start_simulation(True)),('▤ Világfájl kiválasztása',self.pick_world),('▦ Akadályos világ ROBOT NÉLKÜL',self.training_world),('■ Szimuláció leállítása',self.stop_simulation)]:
+        for label,action in [('▷ Világ indítása ROBOT NÉLKÜL',lambda:self.start_simulation(False)),('▣ TRON1 szimuláció indítása',lambda:self.start_simulation(True)),('▤ Világfájl kiválasztása',self.pick_world),('▦ Akadályos világ ROBOT NÉLKÜL',self.training_world)]:
             ttk.Button(simulation,text=tr(label),command=action,width=40).pack(anchor='w',pady=5)
         ttk.Label(simulation,text=tr('A TRON1 modellhez a TRON1 szimuláció indítása gombot használd. A modell saját launch fájlja határozza meg a világát.'),wraplength=950).pack(anchor='w',pady=5)
         ttk.Label(simulation,textvariable=self.sim_world,wraplength=950).pack(anchor='w')
@@ -405,8 +497,24 @@ class App:
                 elif e[0] == 'saved':
                     self.saved = e[1]
                     self.name.set(Path(e[1]).stem)
+                elif e[0] == 'campus_position':
+                    self.campus_position_pending = False
+                    _, process, world, point = e
+                    if process is self.sim_process:
+                        self.campus_starts[world] = point
+                        try:
+                            self.persist()
+                        except OSError as exc:
+                            messagebox.showerror('Gazebo', str(exc))
+                        else:
+                            x, y = point
+                            messagebox.showinfo('Gazebo', f"{tr('A Campus Heart kezdőpontja mentve.')}\nX = {x:.2f} m, Y = {y:.2f} m")
+                elif e[0] == 'campus_position_error':
+                    self.campus_position_pending = False
+                    messagebox.showerror('Gazebo', e[1])
         except queue.Empty:
             pass
+        self.update_simulation_status()
         self.root.after(100, self.pump)
 
     def host(self):
@@ -415,7 +523,7 @@ class App:
 
     def persist(self):
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps({'ip': self.ip.get(), 'destination': self.destination.get(), 'rviz': self.rviz_config.get(), 'language': LANGUAGE, 'sim_workspace':self.sim_workspace.get(), 'sim_launch':self.sim_launch.get()}))
+        CONFIG.write_text(json.dumps({'ip': self.ip.get(), 'destination': self.destination.get(), 'rviz': self.rviz_config.get(), 'language': LANGUAGE, 'sim_workspace':self.sim_workspace.get(), 'sim_launch':self.sim_launch.get(), 'campus_starts': self.campus_starts}))
 
     def ssh_args(self, ip, cmd, tty=False):
         return ['ssh', '-i', str(Path.home() / '.ssh/tron_control_ed25519'), '-tt' if tty else '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=7', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=3', 'guest@' + ip, 'bash -lc ' + shlex.quote(cmd)]
@@ -874,30 +982,211 @@ class App:
         path=filedialog.askopenfilename(filetypes=[('Gazebo world','*.world')])
         if path: self.sim_world.set(path)
 
-    def start_simulation(self, robot=False):
-        from local_tools import simulation_command
+    def start_simulation(self, robot=False, *, wheelfoot=False, campus_heart=False, navigation=False):
+        from local_tools import campus_heart_simulation_command, simulation_command, wheelfoot_simulation_command
         if self.sim_process and self.sim_process.poll() is None:
             messagebox.showinfo('Gazebo',tr('A szimuláció már fut.'));return
         try:
-            launch=self.sim_launch.get() if robot else ''
-            if robot and not launch: self.pick_sim_launch();launch=self.sim_launch.get()
-            if robot and not launch: return
-            cmd=simulation_command(self.sim_workspace.get(),launch,self.sim_world.get() if not robot else '')
+            world_key = None
+            if self.sim_launch_dir is not None:
+                self.sim_launch_dir.cleanup()
+                self.sim_launch_dir = None
+            if campus_heart:
+                world = (Path.home() / 'Documents/Tron/CampusHeart_3D_with_walls'
+                         / 'CampusHeart_centered_green.world')
+                if not world.is_file():
+                    selected = filedialog.askopenfilename(title='Campus Heart', filetypes=[('Gazebo world', '*.world')])
+                    if not selected:
+                        return
+                    world = Path(selected)
+                self.sim_launch_dir = tempfile.TemporaryDirectory(prefix='tron-campus-')
+                world_key = str(world.resolve())
+                cmd = campus_heart_simulation_command(
+                    self.sim_workspace.get(), world, self.sim_launch_dir.name,
+                    start=self.campus_starts.get(world_key), navigation=navigation,
+                )
+            elif wheelfoot:
+                cmd = wheelfoot_simulation_command(self.sim_workspace.get())
+            else:
+                launch=self.sim_launch.get() if robot else ''
+                if robot and not launch: self.pick_sim_launch();launch=self.sim_launch.get()
+                if robot and not launch: return
+                cmd=simulation_command(self.sim_workspace.get(),launch,self.sim_world.get() if not robot else '')
             logfile=self.log_dir/('simulation_'+time.strftime('%Y%m%d_%H%M%S')+'.log')
             import os
             with logfile.open('wb') as output:
                 self.sim_process=subprocess.Popen(['bash','-c',cmd],stdout=output,stderr=subprocess.STDOUT,start_new_session=True)
+            self.campus_world = world_key
+            self.campus_navigation = navigation
             self.process_logs['simulation']=logfile
             self.open_process_terminal('simulation')
             self.emit('log',tr('Szimuláció indítása kérve; külön helyi ROS: 11321. Ellenőrizd a Gazebo ablakát.\n'))
         except Exception as ex: messagebox.showerror('Gazebo',str(ex))
 
-    def stop_simulation(self):
-        p=self.sim_process
-        if not p or p.poll() is not None: return
+    def save_campus_start(self):
+        from local_tools import read_campus_robot_position
+        process, world = self.sim_process, self.campus_world
+        if process is None or world is None or process.poll() is not None or process is self.sim_stop_process:
+            messagebox.showinfo('Gazebo', tr('Előbb indítsd el a Campus Heart szimulációt.'))
+            return
+        if self.campus_position_pending:
+            return
+        self.campus_position_pending = True
+
+        def capture():
+            try:
+                point = read_campus_robot_position()
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                self.emit('campus_position_error', tr('Nem sikerült beolvasni a robot helyét a Gazebóból.') + '\n' + str(exc))
+            else:
+                self.emit('campus_position', process, world, point)
+
+        threading.Thread(target=capture, daemon=True).start()
+
+    def cancel_campus_navigation(self):
+        from local_tools import cancel_campus_navigation
+        process = self.sim_process
+        if process is None or process.poll() is not None or process is self.sim_stop_process:
+            messagebox.showinfo('Gazebo', tr('A navigáció nem fut.'))
+            return
+
+        def send():
+            try:
+                sent = cancel_campus_navigation()
+            except (OSError, subprocess.SubprocessError) as exc:
+                self.emit('error', tr('Nem sikerült megállítani a navigációt.') + '\n' + str(exc))
+            else:
+                self.emit('log', tr('A navigáció megállítva: a robot lassít és áll.\n') if sent
+                          else tr('A navigáció nem fut.') + '\n')
+
+        threading.Thread(target=send, daemon=True).start()
+
+    def walker_simulation_ready(self):
+        process = self.sim_process
+        if (process is None or process.poll() is not None or process is self.sim_stop_process
+                or not self.campus_navigation):
+            messagebox.showinfo('Gazebo', tr('Előbb indítsd el az A→B navigációt.'))
+            return False
+        return True
+
+    def run_walker(self, arguments, mode):
+        from local_tools import walker_command
+        script = Path(__file__).resolve().with_name('walker.py')
+        self.walker_log = self.log_dir / ('walker_' + time.strftime('%Y%m%d_%H%M%S') + '.log')
+        with self.walker_log.open('wb') as output:
+            self.walker_process = subprocess.Popen(['bash', '-c', walker_command(script, arguments)],
+                                                   stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+        self.walker_mode = mode
+
+    def start_walker(self):
+        from local_tools import walker_arguments
+        if not self.walker_simulation_ready():
+            return
+        if self.walker_process is not None and self.walker_process.poll() is None:
+            messagebox.showinfo('Gazebo', tr('A sétáló ember már fut. Új útvonalhoz előbb állítsd meg.'))
+            return
+        try:
+            arguments = walker_arguments([f.get() for f in self.walker_fields])
+        except ValueError as exc:
+            messagebox.showerror('Gazebo', tr(str(exc)))
+            return
+        self.run_walker(arguments, 'walk')
+        self.emit('log', tr('Sétáló ember indítva.') + ' ' + ' '.join(arguments) + '\n')
+
+    def stop_walker(self):
+        """Ctrl+C: the person stops where it is and stays an obstacle the robot sees."""
         import signal
-        os.killpg(p.pid,signal.SIGINT)
+        process = self.walker_process
+        if process is None or process.poll() is not None:
+            return
+        try:
+            os.killpg(process.pid, signal.SIGINT)
+        except ProcessLookupError:
+            pass
+
+    def remove_walker(self):
+        """Moves the person out of the world. It is never deleted: Gazebo 11 can abort on a delete."""
+        if not self.walker_simulation_ready():
+            return
+        process = self.walker_process
+        if process is not None and process.poll() is None:
+            if self.walker_mode == 'park':
+                return
+            self.stop_walker()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                messagebox.showerror('Gazebo', tr('A sétáló ember nem állt meg. Próbáld újra.'))
+                return
+        self.run_walker(['--park'], 'park')
+        self.emit('log', tr('Sétáló ember eltüntetése kérve.') + '\n')
+
+    def walker_message(self):
+        """Last meaningful line of the walker's own output."""
+        try:
+            lines = [line for line in self.walker_log.read_text(errors='replace').splitlines()
+                     if line.strip() and 'WARN' not in line]
+        except (OSError, AttributeError):
+            return ''
+        return lines[-1].strip() if lines else ''
+
+    def stop_simulation(self):
+        import signal
+        self.stop_walker()
+        with self.sim_stop_lock:
+            process = self.sim_process
+            if process is None or process is self.sim_stop_process or process.poll() is not None:
+                return
+            self.sim_stop_process = process
+            try:
+                os.killpg(process.pid, signal.SIGINT)
+            except ProcessLookupError:
+                return
+            except OSError as exc:
+                self.sim_stop_process = None
+                self.emit('error', tr('Nem sikerült leállítani a szimulációt.') + '\n' + str(exc))
+                return
         self.emit('log',tr('Szimuláció leállítása kérve.\n'))
+
+    def update_simulation_status(self):
+        process = self.sim_process
+        exit_code = process.poll() if process is not None else None
+        running = process is not None and exit_code is None
+        stop_requested = process is not None and process is self.sim_stop_process
+        stopping = running and stop_requested
+        if stopping:
+            status = 'Gazebo leállítása…'
+        elif running:
+            status = 'A szimuláció fut.'
+        elif process is None:
+            status = 'A szimuláció áll.'
+        elif exit_code == 0 or stop_requested:
+            status = 'A szimuláció leállt.'
+        else:
+            status = 'A szimuláció hibával leállt. Nézd meg a naplót.'
+        translated_status = tr(status)
+        if self.sim_status.get() != translated_status:
+            self.sim_status.set(translated_status)
+            self.sim_stop_button.state(['!disabled'] if running and not stopping else ['disabled'])
+        walker = self.walker_process
+        if walker is None:
+            walker_text = ''
+        elif walker.poll() is None:
+            walker_text = tr('● sétál') if self.walker_mode == 'walk' else tr('… eltüntetés')
+            if not running or stop_requested:
+                self.stop_walker()
+        elif walker.returncode == 0:
+            walker_text = tr('■ megállt, akadályként ott áll') if self.walker_mode == 'walk' else tr('○ eltüntetve')
+        else:
+            walker_text = tr('! hibával leállt: ') + self.walker_message()
+        if self.walker_status.get() != walker_text:
+            self.walker_status.set(walker_text)
+        if stopping and not self.sim_stop_progress.winfo_manager():
+            self.sim_stop_progress.pack(side='left')
+            self.sim_stop_progress.start()
+        elif not stopping and self.sim_stop_progress.winfo_manager():
+            self.sim_stop_progress.stop()
+            self.sim_stop_progress.pack_forget()
 
     def start_bag(self):
         if self.processes.get('bag') and self.processes['bag'].poll() is None: return
@@ -1035,6 +1324,10 @@ class App:
         self.task(work)
 if __name__ == '__main__':
     import tkinter.simpledialog
-    root = tk.Tk()
+    root = tk.Tk(className='TronControl')
+    icon_path = Path(__file__).with_name('tron-control-icon.png')
+    if icon_path.is_file():
+        icon = tk.PhotoImage(master=root, file=str(icon_path))
+        root.iconphoto(True, icon)
     App(root)
     root.mainloop()

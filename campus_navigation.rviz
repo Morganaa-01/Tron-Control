@@ -1,0 +1,51 @@
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz/Map
+      Name: Campus Heart
+      Topic: /campus/map
+      Enabled: true
+    - Class: rviz/Map
+      Name: Live obstacles
+      Topic: /move_base/local_costmap/costmap
+      Color Scheme: costmap
+      Alpha: 0.45
+      Enabled: true
+    - Class: rviz/LaserScan
+      Name: Simulated lidar
+      Topic: /campus/scan
+      Enabled: true
+    - Class: rviz/Odometry
+      Name: TRON
+      Topic: /campus/odom
+      Keep: 1
+      Enabled: true
+    - Class: rviz/Path
+      Name: Planned path
+      Topic: /campus/plan
+      Enabled: true
+    - Class: rviz/LaserScan
+      Name: Low lidar front
+      Topic: /campus/scan_low
+      Enabled: true
+    - Class: rviz/LaserScan
+      Name: Low lidar rear
+      Topic: /campus/scan_rear
+      Enabled: true
+    - Class: rviz/Marker
+      Name: Navigation status
+      Marker Topic: /campus/nav_status_marker
+      Enabled: true
+  Global Options:
+    Fixed Frame: campus_map
+  Tools:
+    - Class: rviz/Interact
+    - Class: rviz/MoveCamera
+    - Class: rviz/SetGoal
+      Topic: /campus/goal
+  Views:
+    Current:
+      Class: rviz/TopDownOrtho
+      Scale: 22
+      X: -3
+      Y: 0

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>tron_control_campus</name>
+  <version>1.5.6</version>
+  <description>TRON Control Campus Heart Gazebo navigation experiment.</description>
+  <maintainer email="robotics@example.invalid">TRON Control</maintainer>
+  <license>Proprietary</license>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>gazebo_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>tf</exec_depend>
+  <exec_depend>map_server</exec_depend>
+  <exec_depend>move_base</exec_depend>
+</package>

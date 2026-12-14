@@ -14,15 +14,17 @@ for binary in ssh scp ssh-copy-id ssh-keygen gnome-terminal; do
     fi
 done
 mkdir -p "$app_dir" "$HOME/.local/share/applications"
-cp "$source_dir/tron_control.py" "$source_dir/local_tools.py" "$source_dir/clock_sync.py" "$source_dir/training.world" "$source_dir/live_mapping.rviz" "$source_dir/setup_ssh.sh" "$source_dir/tron.svg" "$app_dir/"
+cp "$source_dir/tron_control.py" "$source_dir/local_tools.py" "$source_dir/wf_tron1b_isaaclab.launch" "$source_dir/clock_sync.py" "$source_dir/training.world" "$source_dir/live_mapping.rviz" "$source_dir/setup_ssh.sh" "$source_dir/tron.svg" "$source_dir/tron-control-icon.png" "$app_dir/"
 chmod +x "$app_dir/tron_control.py" "$app_dir/setup_ssh.sh"
+cp "$source_dir"/campus_{nav.py,nav.launch,nav.yaml,map.pgm,map.yaml,navigation.rviz} "$source_dir/package.xml" "$source_dir/walker.py" "$app_dir/"
+chmod +x "$app_dir/campus_nav.py" "$app_dir/walker.py"
 python3 - "$app_dir" <<'PY'
 import os,shlex,subprocess,sys
 from pathlib import Path
 p=Path(sys.argv[1]); home=Path.home()
 # Desktop Exec follows freedesktop quoting, not shell syntax.
 def dq(s): return '"'+str(s).replace('\\','\\\\').replace('"','\\"').replace('`','\\`').replace('$','\\$')+'"'
-text='[Desktop Entry]\nVersion=1.0\nType=Application\nName=TRON Control\nComment=LiDAR, mapping and recording\nExec=python3 '+dq(p/'tron_control.py')+'\nIcon='+str(p/'tron.svg')+'\nTerminal=false\nCategories=Science;Education;\n'
+text='[Desktop Entry]\nVersion=1.0\nType=Application\nName=TRON Control\nComment=LiDAR, térképezés és mentés\nExec=python3 '+dq(p/'tron_control.py')+'\nIcon='+str(p/'tron-control-icon.png')+'\nStartupWMClass=TronControl\nTerminal=false\nCategories=Science;Education;\n'
 launcher=home/'.local/share/applications/tron-control.desktop'
 launcher.write_text(text); launcher.chmod(0o755)
 try: desktop=Path(subprocess.check_output(['xdg-user-dir','DESKTOP'],text=True).strip())
@@ -31,7 +33,7 @@ if desktop!=home:
     desktop.mkdir(parents=True,exist_ok=True)
     target=desktop/'TRON-Control.desktop'; target.write_text(text); target.chmod(0o755)
     subprocess.run(['gio','set',str(target),'metadata::trusted','true'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-print('Installation complete. Find TRON Control in your applications.')
+print('Telepítés kész. Az alkalmazások között: TRON Control')
 print('Ha az asztali ikon szövegszerkesztőt nyit: jobb klikk → Allow Launching / Indítás engedélyezése.')
 PY
 python3 "$app_dir/tron_control.py"
