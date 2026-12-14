@@ -1,0 +1,22 @@
+# Morgana's virtual walls (CloudCompare/GIMP: CampusHeart_virtual_walls_v2, drawn on the 624x323 preview)
+# converted with tools/svg_walls_to_keepout.py ... campus_map.yaml --offset 8 8; check alignment before real use
+# from CampusHeart_virtual_walls_preview.svg on campus_map.yaml (8 walls)
+walls:
+- - [-15.325, -7.775]
+  - [-15.325, 7.825]
+- - [-15.325, 7.825]
+  - [11.775, 7.675]
+- - [11.775, 7.675]
+  - [11.575, -0.425]
+- - [7.925, -0.275]
+  - [7.925, -3.025]
+- - [6.525, -3.125]
+  - [6.425, -7.075]
+- - [-15.325, -7.225]
+  - [-12.875, -7.275]
+- - [-7.175, -7.175]
+  - [-4.725, -7.225]
+- - [-0.975, -7.225]
+  - [1.075, -7.175]
+zones: []
+
