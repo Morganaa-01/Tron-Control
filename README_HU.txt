@@ -1,3 +1,70 @@
+TRON CONTROL 1.5.7 — 2026-12-12 — ÚJDONSÁGOK
+==========================================
+TELEPÍTÉS A DELLRE (az 1.5.6 megmarad, nem íródik felül)
+1. Másold a TRON-Control-1.5.7.zip-et a Dellre, pl. ~/Documents mappába.
+2. Kicsomagolás: unzip TRON-Control-1.5.7.zip   → ~/Documents/TRON-Control-1.5.7
+3. cd ~/Documents/TRON-Control-1.5.7 && bash install.sh
+4. Új ikon: „TRON Control 1.5.7” (az alkalmazások között és az asztalon).
+   Programmappa: ~/.local/share/tron-control-1.5.7. A régi
+   ~/.local/share/tron-control (1.5.6) és ikonja változatlan marad.
+   Az SSH-kulcs, a beállítások (robot IP, célmappa) és a naplómappa közös.
+Egyszerre csak az egyik verziót használd a robottal.
+
+1. ROBOTÓRA-ELLENŐRZÉS A LIDAR INDÍTÁSA ELŐTT
+A ③ LiDAR indítása előbb megméri a robot órájának eltérését a Delltől.
+5 mp-nél nagyobb eltérésnél (pl. bekapcsolás után 1970) a sor pirosan
+„! robotóra eltér” lesz, és ablak kérdezi:
+  Igen  = Óra szinkronizálása most; a terminál kéri a robot sudo jelszavát,
+          utána a LiDAR magától elindul.
+  Nem   = LiDAR indítása így is (térképezés ekkor nem indulna).
+  Mégse = semmi nem indul.
+A jelszót a program nem tárolja, csak a terminálban kérdezi.
+OPCIONÁLIS (csak a laborban, egyszer): jelszó nélküli óraállítás.
+  bash ~/.local/share/tron-control-1.5.7/install_clock_rule.sh 10.192.1.3
+A robotra /etc/sudoers.d/tron-clock szabály kerül, ami a guest felhasználónak
+CSAK a „date -u -s @<idő>” parancsot engedi jelszó nélkül (visudo
+ellenőrzi). A sudo jelszót egyszer kéri. Visszavonás a roboton:
+  sudo rm /etc/sudoers.d/tron-clock
+Ezután az Óra szinkronizálása jelszó nélkül fut; ha a szabály nincs meg,
+a régi módon a jelszót kéri.
+
+2. ⌕ FELMÉRÉS GOMB (Robot fül, a nyelvválasztó sorában)
+A robot_probe.py-t futtatja (csak olvas: nem publikál, nem indít/állít le
+semmit, nem ad mozgásparancsot), majd rövid összefoglalót mutat:
+ROS központ, odometria, TF, pontfelhő, IMU, sebességparancs (Twist),
+mért frekvenciákkal. A teljes jelentés: <másolás célja>/robot_probe/.
+Kb. 30–60 mp. A ROS központnak futnia kell.
+
+3. 2D TÉRKÉP PCD-BŐL (Adatok fül: „▦ 2D térkép PCD-ből (pgm + yaml)”)
+Válaszd ki a Dellre másolt scans.pcd-t (vagy egy felvétel scans_*.pcd
+részeit). A program megkeresi a padlót, vízszintesre forgatja a felhőt
+(a FAST-LIO kezdőkeret nem gravitáció szerinti; a TRON1 felvételeiben
+fejjel lefelé áll és 2–5°-ot dől — ezt automatikusan javítja), majd
+map_server formátumú térképet készít ugyanabba a mappába:
+  <név>_2d.pgm, <név>_2d.yaml, <név>_2d_report.json
+fekete = akadály 0,15–1,5 m magasan (legalább 3 pont/cella),
+fehér = mért padló, szürke = ismeretlen. 5 cm/cella.
+A térkép (0,0) pontja a térképezés kezdőpontja, x = a kezdő irány.
+Meglévő fájlt nem ír felül. Parancssorból finomhangolható:
+  python3 ~/.local/share/tron-control-1.5.7/map_from_pcd.py scans.pcd \
+      --resolution 0.05 --min-height 0.15 --max-height 1.5
+Python3-numpy kell (a Dellen megvan). A robot pcd2pgm csomagjához hasonló
+magasságszűrés + vetítés, plusz automatikus padlószintezés.
+Ellenőrizve a Dellen lévő 8 korábbi felvételen (mind ~0,7–1,0 m LiDAR-magasság,
+fejjel lefelé álló kezdőkeret); egy 18 millió pontos fájl kb. 3 mp.
+
+4. ÁLLJ MEG A KEZDŐPONTON (④ Térképezés indítása)
+Az ellenőrzések után 5 mp-es visszaszámláló ablak jelenik meg:
+a robot álljon mozdulatlanul a kezdőponton. Mégse = semmi nem indul.
+Utána indul a FAST-LIO; az indulás igazolása után még 3 mp-ig maradj
+mozdulatlan, majd a napló „Mehet” üzenete után lassan haladj.
+A program a robotot NEM mozgatja, nem állítja fel és nem kapcsolja ki.
+
+ELLENŐRZÉS: 107 automata teszt a Dellen (Python 3.8, numpy 1.17), és
+a grafikus ablak indítása virtuális kijelzőn. Valódi robottal még nem
+próbáltuk: a laborban együtt kell kipróbálni (óraellenőrzés, Felmérés,
+visszaszámlálás).
+
 1.4.9 – WF_TRON1B indítása egy kattintással
 A Szimuláció fülön a WF_TRON1B indítása (Isaac Lab) gomb az üres
 tesztpályát és az rqt vezérlést indítja. A Dell működő, telepített

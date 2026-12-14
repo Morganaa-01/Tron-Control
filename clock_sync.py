@@ -14,16 +14,24 @@ def sync(ip):
     # Refuse sensor/mapping/recording processes, including externally started ones.
     guard="if pgrep -f '[l]ivox_ros_driver|[f]astlio_mapping|[r]osbag record' >/dev/null; then echo 'Stop LiDAR, mapping and rosbag before clock sync.' >&2; exit 1; fi; "
     subprocess.run(ssh+[guard+'date -Iseconds'],check=True,timeout=20)
-    print('Robot sudo password (not saved). / Robot sudo jelszo (nem taroljuk).')
-    password=getpass.getpass('Password: ')
-    try:
-        # Timestamp is generated AFTER password entry, so typing time is excluded.
-        epoch=time.time()
-        command=guard+'sudo -S -p "" date -u -s @'+str(epoch)
-        result=subprocess.run(ssh+[command],input=password+'\n',text=True,
-                              capture_output=True,timeout=30)
-    finally:
-        password=None
+    # Optional sudoers rule (install_clock_rule.sh) allows only "date -u -s @<epoch>"
+    # without a password; -n never prompts, so without the rule this simply fails.
+    epoch=time.time()
+    result=subprocess.run(ssh+[guard+'sudo -n date -u -s @'+str(epoch)],text=True,
+                          capture_output=True,timeout=30)
+    if result.returncode==0:
+        print('Clock set without password (sudoers rule). / Ora beallitva jelszo nelkul.')
+    else:
+        print('Robot sudo password (not saved). / Robot sudo jelszo (nem taroljuk).')
+        password=getpass.getpass('Password: ')
+        try:
+            # Timestamp is generated AFTER password entry, so typing time is excluded.
+            epoch=time.time()
+            command=guard+'sudo -S -p "" date -u -s @'+str(epoch)
+            result=subprocess.run(ssh+[command],input=password+'\n',text=True,
+                                  capture_output=True,timeout=30)
+        finally:
+            password=None
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or 'Clock update failed')
     print(result.stdout.strip())

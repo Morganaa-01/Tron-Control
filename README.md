@@ -1,7 +1,7 @@
 # TRON Control
 
 Python/Tkinter desktop application for the Savonia TRON1 robotics project.
-Version **1.4.9 — 2026-10-27**. English by default; Hungarian is also available. Existing language preferences are preserved.
+Version **1.5.7 — 2026-12-12**. English by default; Hungarian is also available. Existing language preferences are preserved.
 
 ## Features
 
@@ -12,12 +12,17 @@ Version **1.4.9 — 2026-10-27**. English by default; Hungarian is also availabl
 - Save-first process shutdown and dedicated LiDAR stop
 - Local Gazebo launch selection and world-only environments
 - Experimental read-only LiDAR proximity display
+- Robot clock check before LiDAR start (optional `install_clock_rule.sh`)
+- Survey button (`robot_probe.py`) and PCD → 2D occupancy map converter (`map_from_pcd.py`)
+- 5 s stand-still countdown before FAST-LIO
+- Campus navigation helpers (`campus_nav.*`, `make_campus_map.py`)
 
 ## Installation
 
 Target: Ubuntu 20.04, ROS Noetic, Python 3.8+, tkinter, OpenSSH tools,
 gnome-terminal. Install RViz, Gazebo, PCL viewer and the LimX simulation
-workspace separately as needed. Robot workspace paths are project-specific;
+workspace separately as needed. 1.5.7 installs side by side with older versions
+(`~/.local/share/tron-control-1.5.7`). Robot workspace paths are project-specific;
 review ROOT and SETUP in tron_control.py before use with another setup.
 
 ```bash
@@ -43,3 +48,7 @@ Automated tests do not replace hardware and GUI integration checks.
 Proximity monitoring does not stop robot motion. Process shutdown is not a
 robot emergency stop. Autonomous navigation is not implemented.
 Credentials, SSH keys, recordings and private settings are not included.
+
+## Versions
+
+Tagged releases: `v1.5.6`, `v1.5.7`. See the git history for changes.

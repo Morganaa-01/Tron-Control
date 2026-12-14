@@ -1,3 +1,26 @@
+TRON CONTROL 1.5.7 — 2026-12-12 — WHAT'S NEW
+Install next to 1.5.6: unzip TRON-Control-1.5.7.zip on the Dell, then
+  cd TRON-Control-1.5.7 && bash install.sh
+It installs to ~/.local/share/tron-control-1.5.7 with a separate
+"TRON Control 1.5.7" launcher; 1.5.6 stays untouched. SSH key, settings
+and logs are shared.
+1. Start LiDAR first measures the robot clock offset. Over 5 s (e.g. 1970
+   after boot) the row turns red and offers: Yes = sync clock (password in
+   the terminal, never stored) then start LiDAR; No = start anyway;
+   Cancel. Optional, lab only: install_clock_rule.sh adds a sudoers rule
+   that allows only "date -u -s @<epoch>" without a password.
+2. Survey button runs the read-only robot_probe.py and summarizes master,
+   odometry, TF, clouds, IMU and velocity command topics with rates.
+   Reports: <copy destination>/robot_probe/.
+3. Data tab: 2D map from PCD. Finds the floor, levels the cloud (TRON1
+   start frames are upside down and tilted 2-5 deg; handled), writes
+   map_server pgm + yaml + report next to the PCD. Origin (0,0) = mapping
+   start point. CLI: map_from_pcd.py --help.
+4. Start mapping shows a 5 s stand-still countdown (cancellable) before
+   FAST-LIO, then 3 s more while it initializes. No robot motion command.
+Tested: 107 automated tests on the Dell; GUI start on a virtual display.
+Not yet tested with the real robot.
+
 1.4.9 – One-click WF_TRON1B launch
 The Start WF_TRON1B (Isaac Lab) button opens the empty test world and
 rqt steering using the working installed limx_ws workspace (ROS 11321,

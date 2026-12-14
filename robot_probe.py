@@ -161,6 +161,60 @@ print('\n'.join(out))
 '''
 
 
+SUMMARY_ITEMS = [  # (key, label in the report's "what the navigation needs" block)
+    ('odometry', 'odometry'),
+    ('cloud', '3D clouds'),
+    ('imu', 'IMU'),
+    ('velocity', 'velocity command (Twist)'),
+]
+
+
+def summarize(report):
+    """Short survey summary from a probe report: list of (key, found, detail).
+
+    keys: master, odometry, tf, cloud, imu, velocity. detail names topics with their rates.
+    """
+    lines = report.splitlines()
+    if any(line.startswith('master unreachable') for line in lines):
+        return [('master', False, 'ROS master unreachable')]
+    rates = {}
+    needs = {}
+    edges = []
+    section = None
+    for line in lines:
+        if line.startswith('-- '):
+            section = line
+            continue
+        if line.startswith('=='):
+            section = None
+            continue
+        text = line.strip()
+        if section and section.startswith('-- message rates'):
+            parts = text.split()
+            if len(parts) >= 3 and parts[2] == 'Hz':
+                try:
+                    rates[parts[0]] = float(parts[1])
+                except ValueError:
+                    pass
+        elif section and section.startswith('-- what the navigation needs'):
+            for key, label in SUMMARY_ITEMS:
+                if text.startswith(label + ':'):
+                    value = text[len(label) + 1:].strip()
+                    needs[key] = [] if value == 'NONE' else [t.strip() for t in value.split(',') if t.strip()]
+        elif section and section.startswith('-- TF tree'):
+            if '->' in text:
+                edges.append(text)
+    result = [('master', True, 'ROS master reachable')]
+    for key, _ in SUMMARY_ITEMS:
+        topics = needs.get(key, [])
+        live = [t for t in topics if rates.get(t, 0) > 0]
+        detail = ', '.join('%s %.0f Hz' % (t, rates[t]) if t in rates else t + ' (no messages)'
+                           for t in topics) or 'NONE'
+        result.append((key, bool(live), detail))
+    result.insert(2, ('tf', bool(edges), '; '.join(edges[:6]) + (' …' if len(edges) > 6 else '') or 'NONE'))
+    return result
+
+
 def robot_ip():
     try:
         return json.loads((Path.home() / '.config/tron-control/settings.json').read_text()).get('ip') or '10.192.1.3'
@@ -174,6 +228,8 @@ def main():
     parser.add_argument('--port', type=int, default=11311, help='robot ROS master port')
     parser.add_argument('--local', metavar='MASTER_URI', help='dry run on this machine against a local master')
     parser.add_argument('--seconds', type=float, default=5, help='sampling time per run')
+    parser.add_argument('--outdir', help='folder for the saved report (default: next to this file)')
+    parser.add_argument('--summary-json', action='store_true', help='print a JSON summary as the last line')
     args = parser.parse_args()
 
     if args.local:
@@ -199,14 +255,19 @@ def main():
               and 'store now' not in line and 'openssh.com' not in line]
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     report = 'TRON1 read-only probe, %s, %s\n\n%s\n' % (stamp, title, result.stdout)
-    target = Path(__file__).resolve().with_name('robot_probe_%s.txt' % stamp)
+    folder = Path(args.outdir).expanduser() if args.outdir else Path(__file__).resolve().parent
+    target = folder / ('robot_probe_%s.txt' % stamp)
     try:
+        folder.mkdir(parents=True, exist_ok=True)
         target.write_text(report)
     except OSError:
         target = Path.home() / target.name
         target.write_text(report)
     print(report)
     print('Saved: %s' % target)
+    if args.summary_json:
+        print(json.dumps({'report': str(target), 'items': summarize(result.stdout),
+                          'stderr': errors[-5:], 'returncode': result.returncode}))
     if result.returncode:
         sys.exit(result.returncode)
 

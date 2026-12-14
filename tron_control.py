@@ -14,8 +14,11 @@ import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-APP_VERSION = '1.5.6'
-RELEASE_DATE = '2026-12-01'
+APP_VERSION = '1.5.7'
+RELEASE_DATE = '2026-12-12'
+CLOCK_LIMIT = 5.0      # seconds; FAST-LIO and the raw recorder refuse larger offsets
+STILL_SECONDS = 5      # robot stands still at the start point before FAST-LIO starts
+STILL_AFTER = 3        # ...and a little longer while FAST-LIO initializes
 
 def status_color(text):
     if text.startswith('!'): return '#c62828'
@@ -249,6 +252,90 @@ TRANSLATIONS.update({
 })
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 
+# 1.5.7
+TRANSLATIONS.update({
+    '⌕  Felmérés': '⌕  Survey',
+    '▦ 2D térkép PCD-ből (pgm + yaml)': '▦ 2D map from PCD (pgm + yaml)',
+    'Robotóra': 'Robot clock',
+    '! robotóra eltér': '! robot clock is off',
+    'A robot órája: ': 'Robot clock: ',
+    'Eltérés a Dell órájától: ': 'Difference from the Dell clock: ',
+    'A FAST-LIO és a felvételek időbélyegei így hibásak lesznek; a térképezés nem is indulna.':
+        'FAST-LIO and recording timestamps would be wrong; mapping would refuse to start.',
+    'Igen: óra szinkronizálása most (a jelszót a megnyíló terminál kéri), utána a LiDAR magától indul.\nNem: LiDAR indítása így is.\nMégse: semmi nem indul.':
+        'Yes: sync the robot clock now (the terminal asks for the password), then LiDAR starts automatically.\nNo: start LiDAR anyway.\nCancel: nothing starts.',
+    'Robotóra rendben (eltérés: %.1f s).\n': 'Robot clock OK (difference: %.1f s).\n',
+    'LiDAR indítása szinkronizálás után.\n': 'Starting LiDAR after clock sync.\n',
+    'Felmérés fut (kb. 30–60 mp)…': 'Survey running (about 30–60 s)…',
+    'Felmérés (csak olvas, nem indít és nem állít le semmit)': 'Survey (read-only, starts or stops nothing)',
+    'ROS központ': 'ROS master',
+    'Odometria': 'Odometry',
+    'Pontfelhő (3D)': 'Point cloud (3D)',
+    'Sebességparancs (Twist)': 'Velocity command (Twist)',
+    'nem található a ROS-gráfban': 'not found in the ROS graph',
+    'A ROS központ nem érhető el. Előbb indítsd el (②).': 'ROS master is unreachable. Start it first (②).',
+    'Sebességparancs-topic nincs; ez a program nem is küld mozgásparancsot.': 'No velocity command topic; this program never sends motion commands.',
+    'Teljes jelentés: ': 'Full report: ',
+    'A felmérés nem adott eredményt: ': 'The survey returned no result: ',
+    '2D térkép készül; nagy PCD-nél több perc…': 'Building 2D map; several minutes for a large PCD…',
+    '2D térkép kész': '2D map ready',
+    'Térkép-előnézet': 'Map preview',
+    'fekete: akadály • fehér: mért padló • szürke: ismeretlen • (0,0) = a térképezés kezdőpontja':
+        'black: obstacle • white: measured floor • grey: unknown • (0,0) = mapping start point',
+    'Állj meg a kezdőponton': 'Stand still at the start point',
+    'A robot álljon mozdulatlanul a kezdőponton.\nFAST-LIO indul: %d mp': 'The robot must stand still at the start point.\nFAST-LIO starts in: %d s',
+    'FAST-LIO indul. Maradj mozdulatlanul…': 'FAST-LIO is starting. Stay still…',
+    'FAST-LIO fut. Még néhány másodpercig maradj mozdulatlanul…': 'FAST-LIO is running. Stay still a few more seconds…',
+    'Mehet: a térképezés fut. Lassan, egyenletesen haladj.\n': 'Go: mapping is running. Move slowly and steadily.\n',
+    'Mégse': 'Cancel',
+    'Térképezés megszakítva; semmi nem indult.': 'Mapping cancelled; nothing was started.',
+})
+REVERSE = {v:k for k,v in TRANSLATIONS.items()}
+
+
+def clock_offset(robot_epoch, before, after):
+    """Robot minus Dell clock (s) and the worst-case uncertainty from the SSH round trip."""
+    return robot_epoch - (before + after) / 2, (after - before) / 2
+
+
+def clock_ok(offset, uncertainty, limit=CLOCK_LIMIT):
+    return abs(offset) + uncertainty <= limit
+
+
+SURVEY_LABELS = [('master', 'ROS központ'), ('odometry', 'Odometria'), ('tf', 'TF'),
+                 ('cloud', 'Pontfelhő (3D)'), ('imu', 'IMU'), ('velocity', 'Sebességparancs (Twist)')]
+
+
+def survey_text(items):
+    """Readable survey summary from robot_probe.summarize() items."""
+    found = {key: (ok, detail) for key, ok, detail in items}
+    if not found.get('master', (False, ''))[0]:
+        return '✘ ' + tr('A ROS központ nem érhető el. Előbb indítsd el (②).')
+    lines = []
+    for key, label in SURVEY_LABELS:
+        if key not in found:
+            continue
+        ok, detail = found[key]
+        if key == 'master':
+            lines.append('✔ ' + tr(label))
+            continue
+        detail = tr('nem található a ROS-gráfban') if detail == 'NONE' else detail
+        lines.append(('✔ ' if ok else '✘ ') + tr(label) + ': ' + detail)
+    if not found.get('velocity', (True, ''))[0]:
+        lines.append('   ' + tr('Sebességparancs-topic nincs; ez a program nem is küld mozgásparancsot.'))
+    return '\n'.join(lines)
+
+
+def format_offset(offset):
+    """Human-readable clock offset; a 1970 robot clock is decades off."""
+    size=abs(offset)
+    sign='+' if offset>=0 else '-'
+    if size<120: return '%s%.1f s' % (sign,size)
+    if size<2*86400: return '%s%.1f h' % (sign,size/3600)
+    if size<730*86400: return '%s%.0f d' % (sign,size/86400)
+    return '%s%.1f y' % (sign,size/(365.25*86400))
+
+
 class App:
 
     def __init__(self, root):
@@ -282,6 +369,11 @@ class App:
         self.walker_mode = None
         self.status = {}
         self.buttons = {}
+        self.pending_offer = None
+        self.chain_next = None
+        self.countdown_window = None
+        self.countdown_cancel = threading.Event()
+        self.map_preview_image = None
         data = {}
         try:
             data = json.loads(CONFIG.read_text())
@@ -324,6 +416,7 @@ class App:
         language_row = ttk.Frame(outer)
         language_row.pack(fill='x', pady=(6, 0))
         ttk.Button(language_row, text=tr('Óra szinkronizálása'), command=self.sync_clock).pack(side='right')
+        ttk.Button(language_row, text=tr('⌕  Felmérés'), command=self.survey).pack(side='right', padx=8)
         stopbar=ttk.Frame(outer);stopbar.pack(fill='x',pady=5)
         ttk.Button(stopbar,text=tr('■ Minden folyamat leállítása és mentés'),command=self.stop_all).pack(side='left')
         ttk.Label(language_row, text='Nyelv / Language:').pack(side='left')
@@ -378,7 +471,7 @@ class App:
         self.logfile = self.log_dir / ('session_' + time.strftime('%Y%m%d_%H%M%S') + '.log')
         self.emit('log', tr('Első használat: SSH beállítása, majd Kapcsolat ellenőrzése. A jelszót nem tároljuk.\nA már meglévő Jenna_test_map.pcd másolásához a 7. gombot válaszd.\n'))
         ttk.Label(tools,text=tr('Adatok és indulási ellenőrzés'),style='Title.TLabel').pack(anchor='w',pady=8)
-        for label,action in [('▣ Mentett pontfelhő megnyitása',self.open_pcd),('✓ Indulási ellenőrzés',self.preflight),('● Nyers rögzítés indítása',self.start_bag),('■ Nyers rögzítés lezárása',self.stop_bag),('⇩ Nyers felvétel másolása',self.copy_bag)]:
+        for label,action in [('▣ Mentett pontfelhő megnyitása',self.open_pcd),('✓ Indulási ellenőrzés',self.preflight),('● Nyers rögzítés indítása',self.start_bag),('■ Nyers rögzítés lezárása',self.stop_bag),('⇩ Nyers felvétel másolása',self.copy_bag),('▦ 2D térkép PCD-ből (pgm + yaml)',self.make_2d_map)]:
             ttk.Button(tools,text=tr(label),command=action,width=40).pack(anchor='w',pady=6)
         self.status['bag']=tk.StringVar(value=tr('— nincs ellenőrizve'))
         bag_label=ttk.Label(tools,textvariable=self.status['bag'],foreground='#666666')
@@ -492,6 +585,25 @@ class App:
                     self.operation.set('')
                     self.busy = False
                     self.progress.stop()
+                    # Follow-up actions start only after the previous task released busy.
+                    if self.pending_offer:
+                        offer, self.pending_offer = self.pending_offer, None
+                        self.root.after(0, lambda o=offer: self.offer_clock_sync(*o))
+                    if self.chain_next:
+                        key, self.chain_next = self.chain_next, None
+                        self.root.after(0, lambda k=key: self.start(k, clock_checked=True))
+                elif e[0] == 'clock_offer':
+                    self.pending_offer = e[1:]
+                elif e[0] == 'chain':
+                    self.chain_next = e[1]
+                elif e[0] == 'countdown':
+                    self.show_countdown(e[1], e[2])
+                elif e[0] == 'countdown_close':
+                    self.close_countdown()
+                elif e[0] == 'survey':
+                    messagebox.showinfo(tr('Felmérés (csak olvas, nem indít és nem állít le semmit)'), e[1])
+                elif e[0] == 'map_preview':
+                    self.show_map_preview(e[1], e[2])
                 elif e[0] == 'error':
                     messagebox.showerror('TRON Control', translate_existing(e[1], LANGUAGE))
                 elif e[0] == 'saved':
@@ -677,7 +789,7 @@ class App:
             finally: self.monitor_busy=False
         threading.Thread(target=work,daemon=True).start()
 
-    def sync_clock(self):
+    def sync_clock(self, then=None):
         def work(ip):
             for key in ['lidar','mapping','bag']:
                 process=self.processes.get(key)
@@ -687,13 +799,116 @@ class App:
             self.emit('operation', 'Óraszinkron: a terminálban add meg a jelszót, majd a végén nyomj Entert. / Clock sync: enter password, then press Enter to close.')
             subprocess.run(['gnome-terminal','--wait','--window',
                             '--title=TRON clock sync','--','python3',str(script),ip],check=True)
-            before=time.time()
-            epoch=float(self.remote(ip,'date +%s.%N').strip())
-            after=time.time()
-            if abs(epoch-(before+after)/2)+(after-before)/2>5:
+            offset,uncertainty,_=self.robot_clock(ip)
+            if not clock_ok(offset,uncertainty):
                 raise RuntimeError(tr('Az órák egyezése nem igazolható; próbáld újra.'))
             self.emit('log',tr('Óra ellenőrizve. A LiDAR újraindítható.\n'))
+            self.emit('status','lidar',tr('— nincs ellenőrizve'))
+            if then:
+                self.emit('log',tr('LiDAR indítása szinkronizálás után.\n'))
+                self.emit('chain',then)
         self.task(work)
+
+    def robot_clock(self, ip):
+        """(offset s, uncertainty s, robot time text) measured over SSH."""
+        before=time.time()
+        epoch=float(self.remote(ip,'date +%s.%N').strip())
+        after=time.time()
+        offset,uncertainty=clock_offset(epoch,before,after)
+        return offset,uncertainty,time.strftime('%Y-%m-%d %H:%M:%S',time.localtime(epoch))
+
+    def offer_clock_sync(self, robot_text, offset):
+        message=(tr('A robot órája: ')+robot_text+'\n'+tr('Eltérés a Dell órájától: ')+format_offset(offset)+'\n\n'
+                 +tr('A FAST-LIO és a felvételek időbélyegei így hibásak lesznek; a térképezés nem is indulna.')+'\n\n'
+                 +tr('Igen: óra szinkronizálása most (a jelszót a megnyíló terminál kéri), utána a LiDAR magától indul.\nNem: LiDAR indítása így is.\nMégse: semmi nem indul.'))
+        answer=messagebox.askyesnocancel(tr('Robotóra'),message,icon='warning')
+        if answer is True: self.sync_clock(then='lidar')
+        elif answer is False: self.start('lidar',clock_checked=True)
+
+    def survey(self):
+        def work(ip):
+            script=Path(__file__).with_name('robot_probe.py')
+            folder=Path(self.destination.get()).expanduser()/'robot_probe'
+            self.emit('operation',tr('Felmérés fut (kb. 30–60 mp)…'))
+            r=subprocess.run(['python3',str(script),'--ip',ip,'--outdir',str(folder),'--summary-json'],
+                             stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=300)
+            last=[line for line in r.stdout.splitlines() if line.startswith('{')]
+            if not last:
+                raise RuntimeError(tr('A felmérés nem adott eredményt: ')+(r.stderr.strip()[-600:] or str(r.returncode)))
+            data=json.loads(last[-1])
+            text=survey_text(data['items'])+'\n\n'+tr('Teljes jelentés: ')+data['report']
+            self.emit('log','⌕ '+text+'\n')
+            self.emit('survey',text)
+        self.task(work)
+
+    def make_2d_map(self):
+        if self.busy:
+            messagebox.showinfo(tr('Folyamatban'), tr('Várd meg az aktuális művelet végét.'));return
+        paths=filedialog.askopenfilenames(initialdir=self.destination.get(),filetypes=[('PCD','*.pcd')])
+        if not paths: return
+        self.busy=True
+        self.operation.set(tr('2D térkép készül; nagy PCD-nél több perc…'))
+        self.progress.start()
+        script=Path(__file__).with_name('map_from_pcd.py')
+        def run():
+            try:
+                r=subprocess.run(['python3',str(script)]+list(paths),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=3600)
+                if r.returncode:
+                    raise RuntimeError(r.stderr.strip()[-800:] or 'map_from_pcd failed')
+                lines=r.stdout.strip().splitlines()
+                result=json.loads(lines[-1])
+                text='\n'.join(lines[:-1])
+                self.emit('log',text+'\n'+result['yaml']+'\n')
+                self.emit('map_preview',result['pgm'],text)
+            except Exception as ex:
+                self.emit('log',tr('HIBA: ')+str(ex)+'\n')
+                self.emit('error',str(ex))
+            finally:
+                self.emit('done')
+        threading.Thread(target=run,daemon=True).start()
+
+    def show_map_preview(self, pgm, text):
+        window=tk.Toplevel(self.root)
+        window.title(tr('Térkép-előnézet')+' • '+Path(pgm).name)
+        try:
+            image=tk.PhotoImage(master=window,file=pgm)
+            factor=max(1,-(-max(image.width(),image.height())//800))
+            if factor>1: image=image.subsample(factor)
+            self.map_preview_image=image
+            tk.Label(window,image=image,bg='#888888').pack(padx=8,pady=8)
+        except tk.TclError as ex:
+            ttk.Label(window,text=str(ex)).pack(padx=8,pady=8)
+        ttk.Label(window,text=tr('fekete: akadály • fehér: mért padló • szürke: ismeretlen • (0,0) = a térképezés kezdőpontja')).pack(padx=8)
+        ttk.Label(window,text=text,font=('DejaVu Sans Mono',9),justify='left').pack(padx=8,pady=8,anchor='w')
+
+    def show_countdown(self, text, cancellable):
+        if self.countdown_window is None or not self.countdown_window.winfo_exists():
+            window=tk.Toplevel(self.root)
+            window.title(tr('Állj meg a kezdőponton'))
+            window.transient(self.root)
+            window.protocol('WM_DELETE_WINDOW',self.countdown_cancel.set)
+            self.countdown_text=tk.StringVar()
+            ttk.Label(window,textvariable=self.countdown_text,font=('DejaVu Sans',20,'bold'),
+                      foreground='#173b66',justify='center').pack(padx=30,pady=24)
+            self.countdown_button=ttk.Button(window,text=tr('Mégse'),command=self.countdown_cancel.set)
+            self.countdown_button.pack(pady=(0,16))
+            self.countdown_window=window
+        self.countdown_text.set(text)
+        self.countdown_button.configure(state='normal' if cancellable else 'disabled')
+
+    def close_countdown(self):
+        if self.countdown_window is not None and self.countdown_window.winfo_exists():
+            self.countdown_window.destroy()
+        self.countdown_window=None
+
+    def hold_still(self, seconds=STILL_SECONDS):
+        """Countdown before FAST-LIO; raises if the operator cancels. No robot command is sent."""
+        self.countdown_cancel.clear()
+        for remaining in range(seconds,0,-1):
+            self.emit('countdown',tr('A robot álljon mozdulatlanul a kezdőponton.\nFAST-LIO indul: %d mp') % remaining,True)
+            if self.countdown_cancel.wait(1):
+                raise RuntimeError(tr('Térképezés megszakítva; semmi nem indult.'))
+        self.emit('countdown',tr('FAST-LIO indul. Maradj mozdulatlanul…'),False)
 
     def robot_terminal(self):
         try:
@@ -748,7 +963,7 @@ class App:
                     self.emit('log', topic + tr(': 5 másodperc alatt nincs üzenet.\n'))
         self.task(work)
 
-    def start(self, key):
+    def start(self, key, clock_checked=False):
         if key in self.processes and self.processes[key].poll() is None:
             return
         filename = self.name.get().strip()
@@ -773,6 +988,14 @@ class App:
                 if self.node(ip, target):
                     self.emit('status', key, tr('● már fut (külső)'))
                     return
+            if key == 'lidar' and not clock_checked:
+                offset,uncertainty,robot_text=self.robot_clock(ip)
+                if not clock_ok(offset,uncertainty):
+                    self.emit('status','lidar',tr('! robotóra eltér')+' ('+format_offset(offset)+')')
+                    self.emit('log',tr('A robot órája: ')+robot_text+'; '+tr('Eltérés a Dell órájától: ')+format_offset(offset)+'\n')
+                    self.emit('clock_offer',robot_text,offset)
+                    return
+                self.emit('log',tr('Robotóra rendben (eltérés: %.1f s).\n') % offset)
             if key == 'mapping':
                 before=time.time()
                 health=json.loads(self.remote(ip,pycmd(PREFLIGHT,ROOT)))
@@ -785,6 +1008,7 @@ class App:
                     self.remote(ip, environment(ip) + 'timeout 5s rostopic echo -n 1 --noarr ' + topic + ' >/dev/null', timeout=12)
                 if self.pending:
                     raise RuntimeError(tr('Előbb fejezd be az előző felvétel mentését.'))
+                self.hold_still()
                 dest = ROOT + '/PCD/' + filename
                 launch = self.remote(ip, pycmd(PREPARE_CHUNKS, ROOT, dest)).strip()
                 self.pending = (ip, dest)
@@ -810,12 +1034,22 @@ class App:
                         alive = self.node(ip, '/livox_lidar_publisher2' if key == 'lidar' else '/laserMapping')
                     if alive:
                         self.emit('status', key, tr('● működik (itt indult)'))
+                        if key == 'mapping':
+                            self.emit('countdown', tr('FAST-LIO fut. Még néhány másodpercig maradj mozdulatlanul…'), False)
+                            time.sleep(STILL_AFTER)
+                            self.emit('log', tr('Mehet: a térképezés fut. Lassan, egyenletesen haladj.\n'))
                         return
                 except Exception:
                     pass
                 time.sleep(1)
             raise RuntimeError(tr('Az indulás még nincs igazolva. Használd az Állapot frissítése gombot.'))
-        self.task(work)
+
+        def guarded(ip):
+            try:
+                work(ip)
+            finally:
+                if key == 'mapping': self.emit('countdown_close')
+        self.task(guarded)
 
     def read_process(self, key, p):
         while True:
@@ -1324,7 +1558,7 @@ class App:
         self.task(work)
 if __name__ == '__main__':
     import tkinter.simpledialog
-    root = tk.Tk(className='TronControl')
+    root = tk.Tk(className='TronControl157')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
     if icon_path.is_file():
         icon = tk.PhotoImage(master=root, file=str(icon_path))
