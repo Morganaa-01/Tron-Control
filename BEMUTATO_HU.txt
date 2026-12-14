@@ -1,0 +1,80 @@
+TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.5.8)
+=====================================================================
+
+Kell hozzá: Dell laptop TRON Control 1.5.8-cal, a robot, a távirányító, egy segítő.
+A Dell a robot Wi-Fi-jén (TRON1_..._5G). Claude nem kell hozzá.
+
+BIZTONSÁG — mindig így
+  • A távirányító végig egy ember kezében van. VÉSZFÉK: a két kar benyomása.
+  • A robot mozgását CSAK a ⑤ Mozgás engedélyezése gomb teszi lehetővé.
+    Előtte a robot semmilyen navigációs parancsra nem mozdul.
+  • A piros ■ ÁLLJ gomb törli a célt és letiltja a mozgást (a híd nullát küld).
+  • Végig bekapcsolt védelmek: max 0,3 m/s; 3 m-es kerítés az engedélyezés helyétől;
+    csak WALK módban és csak lokalizálva mozog; akadályfigyelő (megáll a tárgy előtt);
+    virtuális falak (a tervező nem tervez rajtuk át); 0,3 s-os időkorlát (ha a kapcsolat
+    megszakad, a robot megáll).
+  • Az első bemutató előtt próbáld végig ugyanitt, kis távolsággal (1–2 m).
+
+0. FELKÉSZÜLÉS (egyszer, előző nap)
+  a) Dell: TRON Control 1.5.8 telepítése:  cd <repo mappa> && bash install.sh
+  b) TRON Control → Robot fül → ⚿ SSH beállítása (ha még nem volt), ① Kapcsolat ellenőrzése.
+  c) Navigáció fül → ① Navigáció frissítése a roboton.
+     A naplóban: „Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED”.
+  d) Próba robot nélkül: Navigáció fül → Üzemmód: Szimuláció → ② → ③,
+     RViz-ben 2D Pose Estimate (A), 2D Nav Goal (B), Publish Point = doboz az útba.
+     Végén ⑥ Navigáció leállítása.
+
+1. INDÍTÁS A HELYSZÍNEN
+  1. Robot bekapcsolása, a robotot állítsd a térkép ismert pontjára
+     (Labor: a térképezés kezdőpontja, előre néz).
+  2. TRON Control → Robot fül:
+       ① Kapcsolat ellenőrzése (zöld)  →  Óra szinkronizálása, ha kéri
+       ② ROS központ indítása         →  ③ LiDAR indítása (zöld)
+     NE indíts térképezést (④), és NE a LimX lokalizációt.
+  3. Navigáció fül:
+       Helyszín: Labor          Üzemmód: Valódi robot
+       ② Navigáció indítása     (kb. 20 s; a robot NEM mozdul)
+       ③ RViz megnyitása
+
+2. A PONT = HOL ÁLL A ROBOT (lokalizáció)
+  4. RViz: „2D Pose Estimate” → kattints oda, ahol a robot áll, és húzd a nyilat
+     abba az irányba, amerre néz.
+     (Vagy: ④ Automatikus helymeghatározás — utána RViz-ben ellenőrizd!)
+  5. Ellenőrzés: a Navigáció fülön „Helyzet: lokalizálva (0.6–0.8)”, és RViz-ben a piros
+     akadálypontok a térkép falaira esnek. Ha nem: ismételd a 4. lépést pontosabban.
+
+3. MOZGÁS ENGEDÉLYEZÉSE
+  6. A segítő felállítja a robotot WALK módba a távirányítóval (L1 + △), és a
+     távirányítót kézben tartja.
+  7. Nézz körül: senki nincs a robot körül és az útvonalon.
+  8. ⑤ Mozgás engedélyezése → olvasd el a biztonsági kérdést → Igen.
+     „Mozgás: ENGEDÉLYEZVE (max 0,3 m/s, 3 m)”.
+
+4. B PONT = CÉL
+  9. RViz: „2D Nav Goal” → kattints a célra (a nyíl iránya mindegy).
+     Zöld vonal = tervezett útvonal. A robot lassan elindul.
+     „Cél: ACTIVE” → megérkezéskor „SUCCEEDED”.
+ 10. Akadály bemutatása: valaki tegyen le egy dobozt (min. 15 cm magas) az útvonalra,
+     legalább 1,5 m-re a robot elé. A robot megáll / kikerüli, az útvonal átrajzolódik.
+     Embert ne küldj a robot elé.
+ 11. Újabb cél: ismét 2D Nav Goal. A kerítés (3 m) miatt messzebbre nem megy:
+     hosszabb úthoz ■ ÁLLJ, a robotot vezesd a távirányítóval az új kezdőpontra
+     (vagy add meg újra az A pontot), majd ⑤ újra.
+
+5. BEFEJEZÉS
+ 12. ■ ÁLLJ (mozgás tiltva) → a segítő leülteti a robotot (távirányító).
+ 13. ⑥ Navigáció leállítása → Robot fül: LiDAR leállítása → ablak bezárása.
+
+HIBAELHÁRÍTÁS
+  • „Nem fut a LiDAR a roboton”: Robot fül ② és ③, várj a zöld állapotra.
+  • „A térképezés (FAST-LIO) fut”: Robot fül ⑥ Leállítás és mentés, majd újra ②.
+  • „nincs lokalizálva”: 2D Pose Estimate pontosabban (a nyíl a robot orrának irányába).
+  • A robot nem indul el, de a cél ACTIVE: lokalizált? WALK módban van? ⑤ engedélyezve?
+    Az akadályfigyelő („Akadályfigyelő: STOP …”) épp tárgyat lát előtte?
+  • Cél: ABORTED: a cél falon / virtuális falon túl van, vagy nincs szabad út.
+  • Bármi furcsa: ■ ÁLLJ, és a távirányító vészféke.
+
+Campus Heart: a Campus helyszín térképe a Gazebo-modellből készült, nem a robot
+LiDAR-jából, ezért most csak szimulációban választható. Valódi campus-bemutatóhoz
+előbb a helyszínen térképet kell felvenni a robottal (Robot fül ④–⑦), és arra rajzolni
+a virtuális falakat.

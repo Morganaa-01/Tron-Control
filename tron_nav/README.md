@@ -13,12 +13,20 @@ Scripts-only ROS Noetic package (no build). It runs on the robot's Jetson next t
 | `scripts/tron_guard.py` | Last safety layer `/cmd_vel_nav → /cmd_vel`: it cuts forward motion if the scan shows something in the box in front of the robot (footprint + 0.25 m, longer when faster), and zeroes everything if the scan is stale. |
 | `scripts/tron_sim.py`, `launch/tron_sim.launch` | 2D home simulator with no robot and no Gazebo. It ray-casts a LiDAR on the map, moves the robot with the bridge's speed shaping, and drops a 0.4 m box where you click RViz *Publish Point*. |
 | `tools/run_sim_tests.sh`, `tools/sim_scenario.py` | Automatic A→B cases in the simulator, written as JSON reports. |
-| `tools/make_nav_map.py`, `maps/*_keepout.yaml` | Planning map: fills the sparse free floor and adds **virtual walls**: an allowed-area polygon, wall segments and forbidden zones. |
+| `tools/make_nav_map.py`, `places/*/keepout.yaml` | Planning map: fills the sparse free floor and adds **virtual walls**: an allowed-area polygon, wall segments and forbidden zones. |
 | `rviz/tron_nav.rviz` | RViz for the Dell: *2D Pose Estimate* = A, *2D Nav Goal* = B. |
+
+## Places (`place:=lab|campus`)
+The navigation code is shared; each place is a folder `places/<id>/`:
+`place.yaml` (name, start pose, fence, `real_robot`), `map.yaml/.pgm` (localization map),
+`keepout.yaml` (virtual walls) and `nav.yaml/.pgm` (planning map built from the two:
+`python3 tools/make_nav_map.py places/<id>/map.yaml places/<id>/keepout.yaml places/<id>/nav`).
+Every launch file takes `place:=lab` (default) or `place:=campus`; TRON Control has a *Helyszín / Place* dropdown.
+`campus` uses the Gazebo campus map, so it is sim-only (`real_robot: false`) until a real campus map is recorded.
 
 ## Start (lab)
 1. TRON Control: clock check, then **Start LiDAR**. Do not start the LimX mapping or localization.
-2. Robot: `bash ~/tron_ws/tron_nav/tools/start_nav.sh`
+2. Robot: `bash ~/tron_ws/tron_nav/tools/start_nav.sh place:=lab`
 3. Dell: `ROS_MASTER_URI=http://10.192.1.3:11311 rviz -d ~/tron_nav/tron_nav.rviz`
 4. Check that the red obstacle points line up with the map walls. If they don't, use *2D Pose Estimate* at the robot's real position and heading.
 5. Stand the robot up (remote: L1+△). Make sure a person is watching and the area is clear. Then on the robot: `bash ~/tron_ws/tron_nav/tools/start_bridge.sh`

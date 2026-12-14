@@ -14,8 +14,8 @@ import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-APP_VERSION = '1.5.7'
-RELEASE_DATE = '2026-12-12'
+APP_VERSION = '1.5.8'
+RELEASE_DATE = '2026-12-15'
 CLOCK_LIMIT = 5.0      # seconds; FAST-LIO and the raw recorder refuse larger offsets
 STILL_SECONDS = 5      # robot stands still at the start point before FAST-LIO starts
 STILL_AFTER = 3        # ...and a little longer while FAST-LIO initializes
@@ -176,6 +176,11 @@ TRANSLATIONS.update({'Robot • térképezés': 'Robot • mapping', 'Adatok •
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 
 TRANSLATIONS['▦ Akadályos tesztvilág']='▦ Obstacle test world'
+TRANSLATIONS['Navigáció • A→B']='Navigation • A→B'
+from nav_panel import TEXTS_EN as _NAV_TEXTS
+# short status words (nincs, tiltva, ...) stay out: they would be replaced inside other log lines
+TRANSLATIONS.update({k: v for k, v in _NAV_TEXTS.items() if len(k) > 12})
+TRANSLATIONS['A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.']='Navigation is running. First: Navigation tab → ⑥ Stop navigation.'
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 
 def tr(text):
@@ -336,13 +341,57 @@ def format_offset(offset):
     return '%s%.1f y' % (sign,size/(365.25*86400))
 
 
+def scrollable_tab(notebook, padding):
+    """A notebook page whose content scrolls when the window is shorter than the content.
+
+    Returns (page, inner): add `page` to the notebook, put widgets into `inner`.
+    The inner frame always takes the full page width (responsive), only height scrolls."""
+    page = ttk.Frame(notebook)
+    canvas = tk.Canvas(page, highlightthickness=0, background='#eef3f8')
+    bar = ttk.Scrollbar(page, orient='vertical', command=canvas.yview)
+    inner = ttk.Frame(canvas, padding=padding)
+    window = canvas.create_window((0, 0), window=inner, anchor='nw')
+    canvas.configure(yscrollcommand=bar.set)
+    def fit(_=None):
+        canvas.itemconfigure(window, width=canvas.winfo_width())
+        needed = inner.winfo_reqheight()
+        canvas.itemconfigure(window, height=max(needed, canvas.winfo_height()))
+        canvas.configure(scrollregion=(0, 0, canvas.winfo_width(), max(needed, canvas.winfo_height())))
+        if needed > canvas.winfo_height():
+            bar.pack(side='right', fill='y')
+        else:
+            bar.pack_forget()
+    inner.bind('<Configure>', fit)
+    canvas.bind('<Configure>', fit)
+    canvas.pack(side='left', fill='both', expand=True)
+    def wheel(event):
+        if inner.winfo_reqheight() <= canvas.winfo_height():
+            return
+        step = -1 if (getattr(event, 'num', 0) == 4 or getattr(event, 'delta', 0) > 0) else 1
+        canvas.yview_scroll(step * 3, 'units')
+    def bind_wheel(_):
+        for seq in ('<Button-4>', '<Button-5>', '<MouseWheel>'):
+            canvas.bind_all(seq, wheel)
+    page.bind('<Enter>', bind_wheel)
+    return page, inner
+
+
+def fit_window(root, width=1200, height=820):
+    """Open the window inside the visible screen (laptop / small screens / two monitors)."""
+    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+    if sw > 2.2 * sh:          # two monitors side by side reported as one wide screen
+        sw = sw // 2
+    w, h = min(width, sw - 40), min(height, sh - 90)
+    root.geometry('%dx%d+%d+%d' % (w, h, max(0, (sw - w) // 2), 20))
+    root.minsize(min(820, w), min(520, h))
+
+
 class App:
 
     def __init__(self, root):
         self.root = root
         root.title(version_banner() + ' • Jenna • HU / EN')
-        root.geometry('1200x800')
-        root.minsize(1120, 740)
+        fit_window(root)
         self.events = queue.Queue()
         self.processes = {}
         self.process_logs = {}
@@ -401,14 +450,18 @@ class App:
         ttk.Label(root, text=version_banner(), font=('DejaVu Sans', 11, 'bold'), padding=(16, 8)).pack(anchor='w')
         tabs=ttk.Notebook(root)
         tabs.pack(fill='both',expand=True)
-        outer = ttk.Frame(tabs, padding=16)
-        tools = ttk.Frame(tabs,padding=20)
-        simulation = ttk.Frame(tabs,padding=20)
-        tabs.add(outer,text=tr('Robot • térképezés'))
-        tabs.add(tools,text=tr('Adatok • ellenőrzés'))
-        tabs.add(simulation,text=tr('Szimuláció • Gazebo'))
+        outer_page, outer = scrollable_tab(tabs, 16)
+        tools_page, tools = scrollable_tab(tabs, 20)
+        sim_page, simulation = scrollable_tab(tabs, 20)
+        nav_page, navigation = scrollable_tab(tabs, 16)
+        tabs.add(outer_page,text=tr('Robot • térképezés'))
+        tabs.add(nav_page,text=tr('Navigáció • A→B'))
+        tabs.add(tools_page,text=tr('Adatok • ellenőrzés'))
+        tabs.add(sim_page,text=tr('Szimuláció • Gazebo'))
         self.tabs=tabs
-        self.tab_labels=['Robot • térképezés','Adatok • ellenőrzés','Szimuláció • Gazebo']
+        self.tab_labels=['Robot • térképezés','Navigáció • A→B','Adatok • ellenőrzés','Szimuláció • Gazebo']
+        from nav_panel import NavPanel
+        self.nav = NavPanel(self, navigation, lambda: LANGUAGE)
         ttk.Label(outer, text='◉  TRON Control', style='Title.TLabel').pack(anchor='w')
         ttk.Label(outer, text=tr('Kapcsolódás → LiDAR → térképezés → mentés → másolás'), style='Sub.TLabel').pack(anchor='w', pady=(0, 12))
         settings = ttk.Frame(outer)
@@ -464,7 +517,7 @@ class App:
         self.progress = ttk.Progressbar(outer, mode='indeterminate')
         self.progress.pack(fill='x', pady=4)
         ttk.Label(outer, text=tr('Napló • a zöld állapotot a ROS ellenőrzése igazolja, nem pusztán a gombnyomás.')).pack(anchor='w')
-        self.log = tk.Text(outer, height=10, bg='#122338', fg='#d7e8f8', font=('DejaVu Sans Mono', 9), wrap='word')
+        self.log = tk.Text(outer, height=8, bg='#122338', fg='#d7e8f8', font=('DejaVu Sans Mono', 9), wrap='word')
         self.log.pack(fill='both', expand=True, pady=5)
         self.log_dir = Path.home() / '.local/state/tron-control'
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -528,8 +581,8 @@ class App:
             ttk.Button(simulation,text=tr(label),command=action,width=40).pack(anchor='w',pady=5)
         ttk.Label(simulation,text=tr('A TRON1 modellhez a TRON1 szimuláció indítása gombot használd. A modell saját launch fájlja határozza meg a világát.'),wraplength=950).pack(anchor='w',pady=5)
         ttk.Label(simulation,textvariable=self.sim_world,wraplength=950).pack(anchor='w')
-        proximity=ttk.Frame(tabs,padding=12)
-        tabs.add(proximity,text=tr('Élő közelségfigyelő'))
+        proximity_page, proximity = scrollable_tab(tabs, 12)
+        tabs.add(proximity_page,text=tr('Élő közelségfigyelő'))
         self.proximity_text=tk.StringVar(value=tr('— nincs ellenőrizve'))
         ttk.Label(proximity,text=tr('CSAK JELZÉS – nem állítja meg a robotot'),foreground='#c62828').pack(anchor='w',pady=10)
         ttk.Label(proximity,text=tr('LiDAR-középponttól mért távolság, minden irányban. A padló és a robot teste is mérés lehet. A 0,5 méternél közelebbi pontokat kihagyja.'),wraplength=900).pack(anchor='w',pady=10)
@@ -686,7 +739,7 @@ class App:
             messagebox.showinfo('TRON Control', tr('Ehhez a folyamathoz még nincs saját napló. Ha külső terminálban fut, ott követhető.'))
             return
         try:
-            title = {'core':'TRON • ROS master', 'lidar':'TRON • Livox LiDAR', 'mapping':'TRON • FAST-LIO','bag':'TRON1 • ROS bag','simulation':'TRON1 • Gazebo'}[key]
+            title = {'core':'TRON • ROS master', 'lidar':'TRON • Livox LiDAR', 'mapping':'TRON • FAST-LIO','bag':'TRON1 • ROS bag','simulation':'TRON1 • Gazebo'}.get(key, 'TRON • ' + key)
             subprocess.Popen(['gnome-terminal', '--window', '--title='+title, '--', 'tail', '-n', '+1', '-F', str(path)])
         except OSError as ex:
             self.emit('log', tr('Naplóterminál nem nyitható meg: ') + str(ex) + '\n')
@@ -1531,6 +1584,9 @@ class App:
     def close(self):
         if self.sim_process and self.sim_process.poll() is None:
             messagebox.showinfo('Gazebo',tr('Előbb állítsd le a szimulációt a Gazebo fülön.'));return
+        if self.nav.running():
+            messagebox.showinfo(tr('Még futnak folyamatok'), tr('A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.'))
+            return
         if self.busy or any((p.poll() is None for p in self.processes.values())):
             messagebox.showinfo(tr('Még futnak folyamatok'), tr('Az ablakot nyitva tartom. Előbb mentsd a térképet. A ROS/LiDAR folyamatok leállításához használd a lenti lehetőséget.'))
             self.shutdown_dialog()
@@ -1558,7 +1614,7 @@ class App:
         self.task(work)
 if __name__ == '__main__':
     import tkinter.simpledialog
-    root = tk.Tk(className='TronControl157')
+    root = tk.Tk(className='TronControl158')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
     if icon_path.is_file():
         icon = tk.PhotoImage(master=root, file=str(icon_path))

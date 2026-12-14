@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-# 1.5.7 installs NEXT TO the earlier version; ~/.local/share/tron-control (1.5.6) is not touched.
-app_dir="$HOME/.local/share/tron-control-1.5.7"
+# 1.5.8 installs NEXT TO the earlier versions (1.5.6, 1.5.7 are not touched).
+app_dir="$HOME/.local/share/tron-control-1.5.8"
 if ! python3 -c 'import tkinter' 2>/dev/null; then
     printf 'A grafikus ablakhoz python3-tk szükséges. Telepítés:\n'
     printf 'sudo apt install python3-tk\n'
@@ -22,22 +22,28 @@ cp "$source_dir/tron_control.py" "$source_dir/local_tools.py" "$source_dir/wf_tr
 chmod +x "$app_dir/tron_control.py" "$app_dir/setup_ssh.sh" "$app_dir/robot_probe.py" "$app_dir/map_from_pcd.py" "$app_dir/install_clock_rule.sh"
 cp "$source_dir"/campus_{nav.py,nav.launch,nav.yaml,map.pgm,map.yaml,navigation.rviz} "$source_dir/package.xml" "$source_dir/walker.py" "$app_dir/"
 chmod +x "$app_dir/campus_nav.py" "$app_dir/walker.py"
+# 1.5.8: navigation tab (A→B on the real robot or in the 2D simulator) + place packages
+cp "$source_dir/nav_panel.py" "$source_dir/BEMUTATO_HU.txt" "$app_dir/"
+rm -rf "$app_dir/tron_nav" "$app_dir/bridge"
+cp -r "$source_dir/tron_nav" "$source_dir/bridge" "$app_dir/"
+find "$app_dir/tron_nav" "$app_dir/bridge" -name __pycache__ -prune -exec rm -rf {} +
+chmod +x "$app_dir"/tron_nav/scripts/*.py "$app_dir"/tron_nav/tools/*.sh "$app_dir"/tron_nav/tools/*.py
 python3 - "$app_dir" <<'PY'
 import os,shlex,subprocess,sys
 from pathlib import Path
 p=Path(sys.argv[1]); home=Path.home()
 # Desktop Exec follows freedesktop quoting, not shell syntax.
 def dq(s): return '"'+str(s).replace('\\','\\\\').replace('"','\\"').replace('`','\\`').replace('$','\\$')+'"'
-text='[Desktop Entry]\nVersion=1.0\nType=Application\nName=TRON Control 1.5.7\nComment=LiDAR, térképezés és mentés\nExec=python3 '+dq(p/'tron_control.py')+'\nIcon='+str(p/'tron-control-icon.png')+'\nStartupWMClass=TronControl157\nTerminal=false\nCategories=Science;Education;\n'
-launcher=home/'.local/share/applications/tron-control-1.5.7.desktop'
+text='[Desktop Entry]\nVersion=1.0\nType=Application\nName=TRON Control 1.5.8\nComment=LiDAR, térképezés és mentés\nExec=python3 '+dq(p/'tron_control.py')+'\nIcon='+str(p/'tron-control-icon.png')+'\nStartupWMClass=TronControl158\nTerminal=false\nCategories=Science;Education;\n'
+launcher=home/'.local/share/applications/tron-control-1.5.8.desktop'
 launcher.write_text(text); launcher.chmod(0o755)
 try: desktop=Path(subprocess.check_output(['xdg-user-dir','DESKTOP'],text=True).strip())
 except (OSError,subprocess.CalledProcessError): desktop=home/'Desktop'
 if desktop!=home:
     desktop.mkdir(parents=True,exist_ok=True)
-    target=desktop/'TRON-Control-1.5.7.desktop'; target.write_text(text); target.chmod(0o755)
+    target=desktop/'TRON-Control-1.5.8.desktop'; target.write_text(text); target.chmod(0o755)
     subprocess.run(['gio','set',str(target),'metadata::trusted','true'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-print('Telepítés kész. Az alkalmazások között: TRON Control 1.5.7 (az 1.5.6 megmaradt).')
+print('Telepítés kész. Az alkalmazások között: TRON Control 1.5.8 (az 1.5.6 és 1.5.7 megmaradt).')
 print('Ha az asztali ikon szövegszerkesztőt nyit: jobb klikk → Allow Launching / Indítás engedélyezése.')
 PY
 python3 "$app_dir/tron_control.py"

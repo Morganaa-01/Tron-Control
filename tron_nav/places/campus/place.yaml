@@ -1,0 +1,10 @@
+name: Campus Heart
+description: Campus Heart map from the CloudCompare-levelled campus cloud (Gazebo campus_map), virtual walls by Morgana.
+map: map.yaml
+nav_map: nav.yaml
+keepout: keepout.yaml
+start: [-12.8, -2.3, 0.0]
+fence: 3.0
+# This map was not recorded by the TRON1 LiDAR. Real-robot localization on it is untested:
+# record a real campus map first (TRON Control mapping) and redraw the walls on it.
+real_robot: false
