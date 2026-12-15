@@ -35,7 +35,8 @@ try:
 except ImportError:          # e.g. the Dell has no scipy: exact enough up to max_m
     distance_transform_edt = None
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Empty, String
+from std_msgs.msg import ColorRGBA, Empty, String
+from visualization_msgs.msg import Marker, MarkerArray
 
 
 def read_pgm(path):
@@ -172,6 +173,10 @@ class Localizer:
         rospy.Subscriber('/initialpose', PoseWithCovarianceStamped, self.on_init, queue_size=1)
         rospy.Subscriber('/tron/global_localize', Empty, self.on_global, queue_size=1)
         rospy.Timer(rospy.Duration(0.05), self.publish_tf)
+        # RViz: an arrow + label that always sits on the robot (odometry-predicted), green when
+        # localized, red when lost / not yet localized. /tron/pose alone freezes when lost.
+        self.pub_marker = rospy.Publisher('/tron/loc_marker', MarkerArray, queue_size=1)
+        rospy.Timer(rospy.Duration(0.25), self.publish_marker)
         self.publish_status('waiting for 2D Pose Estimate')
 
     # ---- inputs
@@ -318,6 +323,31 @@ class Localizer:
         ts.transform.rotation.z = math.sin(yaw / 2)
         ts.transform.rotation.w = math.cos(yaw / 2)
         self.tfb.sendTransform(ts)
+
+    def publish_marker(self, _):
+        if not self.odoms:
+            return
+        with self.lock:
+            x, y, yaw = compose(self.map_T_odom, self.odoms[-1][1:])
+            ok, sc = self.localized, self.score
+        col = ColorRGBA(0.1, 0.9, 0.2, 1.0) if ok else ColorRGBA(1.0, 0.15, 0.15, 1.0)
+        arr = MarkerArray()
+        for i, kind in enumerate((Marker.ARROW, Marker.TEXT_VIEW_FACING)):
+            m = Marker()
+            m.header.frame_id, m.header.stamp = self.map_frame, rospy.Time.now()
+            m.ns, m.id, m.type, m.action = 'tron_loc', i, kind, Marker.ADD
+            m.pose.position.x, m.pose.position.y = x, y
+            m.pose.orientation.z, m.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+            m.color = col
+            m.lifetime = rospy.Duration(1.0)
+            if kind == Marker.ARROW:
+                m.scale.x, m.scale.y, m.scale.z = 0.7, 0.12, 0.12
+            else:
+                m.pose.position.z = 0.8
+                m.scale.z = 0.3
+                m.text = ('OK %.2f' % sc) if ok else ('LOST / nincs helyzet %.2f' % sc)
+            arr.markers.append(m)
+        self.pub_marker.publish(arr)
 
     def publish_status(self, text, pose=None):
         d = {'localized': self.localized, 'score': round(self.score, 3), 'msg': text}

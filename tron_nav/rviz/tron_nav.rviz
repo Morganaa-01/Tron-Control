@@ -59,12 +59,16 @@ Visualization Manager:
       Topic: /move_base/local_costmap/footprint
       Color: 255; 170; 0
     - Class: rviz/PoseWithCovariance
-      Name: Localized pose
-      Enabled: true
+      Name: Localized pose (last match)
+      Enabled: false
       Topic: /tron/pose
       Shape: Arrow
       Covariance:
         Value: false
+    - Class: rviz/MarkerArray
+      Name: Robot position (green = localized, red = lost)
+      Enabled: true
+      Marker Topic: /tron/loc_marker
     - Class: rviz/Pose
       Name: Goal
       Enabled: true
