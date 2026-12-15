@@ -1,0 +1,65 @@
+Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED
+④ Localization: ● localized (0.78)
+⌂ Start point: ● localized (0.78)
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 7.53 m away: fence centre moved to the robot, radius 8.0 m
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: TURN in place 61 deg
+Obstacle guard: STOP: obstacle ahead
+Goal: PENDING
+Goal: ACTIVE This goal has been accepted by the simple action server
+Obstacle guard: TURN in place -170 deg
+new goal 7.39 m away: fence centre moved to the robot, radius 8.0 m
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: too close to turn
+Obstacle guard: TURN in place 63 deg
+Obstacle guard: TURN in place 66 deg
+Obstacle guard: STOP: too close to turn
+Obstacle guard: TURN in place 71 deg
+Obstacle guard: STOP: too close to turn
+Goal: ABORTED Failed to find a valid plan. Even after executing recovery behaviors.
+HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 6.23 m away: fence centre moved to the robot, radius 7.7 m
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: TURN in place 114 deg
+Obstacle guard: STOP: too close to turn
+Goal: ABORTED Failed to find a valid plan. Even after executing recovery behaviors.
+HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+Goal: ACTIVE This goal has been accepted by the simple action server
+Obstacle guard: TURN in place -165 deg
+new goal 1.66 m away: fence centre moved to the robot, radius 3.2 m
+Goal: SUCCEEDED Goal reached.
+HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 6.97 m away: fence centre moved to the robot, radius 8.0 m
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Goal: SUCCEEDED Goal reached.
+HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 5.20 m away: fence centre moved to the robot, radius 6.7 m
+Goal: ABORTED Failed to find a valid plan. Even after executing recovery behaviors.
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 6.26 m away: fence centre moved to the robot, radius 7.8 m
+Obstacle guard: STOP: obstacle ahead
+Goal: ABORTED Failed to find a valid control. Even after executing recovery behaviors.
+HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.

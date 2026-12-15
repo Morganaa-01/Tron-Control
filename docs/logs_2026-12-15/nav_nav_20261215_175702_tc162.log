@@ -1,0 +1,464 @@
+Multi thread started 
+p_pre->lidar_type 1
+~~~~/home/guest/catkin_ws/src/fast-lio-mapping_and_localization-sc-qn/third_party/FAST_LIO/ file opened
+[33m[WARN] [1797350224.256196788]: No point, skip this scan!
+[0m
+[33m[WARN] [1797350315.766245364]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350316.466112852]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350316.566113044]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350316.665565300]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350316.765283444]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350316.865362964]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350316.866156724]: Failed to get a plan.[0m
+[33m[WARN] [1797350324.865042036]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350326.265681652]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350326.365914196]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350333.411232948]: NO PATH![0m
+[31m[ERROR] [1797350333.411523508]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[31m[ERROR] [1797350335.416587220]: NO PATH![0m
+[31m[ERROR] [1797350335.416679284]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[0m[INFO] [1797350224.891832756]: global_costmap: Using plugin "static_layer"[0m
+[0m[INFO] [1797350224.909628884]: Requesting the map...[0m
+[0m[INFO] [1797350225.115201684]: Resizing costmap to 356 X 266 at 0.050000 m/pix[0m
+[0m[INFO] [1797350225.215011508]: Received a 356 X 266 map at 0.050000 m/pix[0m
+[0m[INFO] [1797350225.215101844]: Subscribing to updates[0m
+[0m[INFO] [1797350225.227965204]: global_costmap: Using plugin "obstacle_layer"[0m
+[0m[INFO] [1797350225.234158900]:     Subscribed to Topics: scan[0m
+[0m[INFO] [1797350225.268039924]: global_costmap: Using plugin "inflation_layer"[0m
+[0m[INFO] [1797350225.326933524]: local_costmap: Using plugin "obstacle_layer"[0m
+[0m[INFO] [1797350225.329585780]:     Subscribed to Topics: scan[0m
+[0m[INFO] [1797350225.346227284]: local_costmap: Using plugin "inflation_layer"[0m
+[0m[INFO] [1797350225.383709812]: Created local_planner dwa_local_planner/DWAPlannerROS[0m
+[0m[INFO] [1797350225.386509684]: Sim period is set to 0.10[0m
+[0m[INFO] [1797350225.983195796]: Recovery behavior will clear layer 'obstacle_layer'[0m
+[0m[INFO] [1797350226.024692532]: odom received![0m
+[0m[INFO] [1797350303.364259220]: Got new plan[0m
+[0m[INFO] [1797350304.364263348]: Got new plan[0m
+[0m[INFO] [1797350305.364299380]: Got new plan[0m
+[0m[INFO] [1797350306.364262804]: Got new plan[0m
+[0m[INFO] [1797350307.364231124]: Got new plan[0m
+[0m[INFO] [1797350308.364248916]: Got new plan[0m
+[0m[INFO] [1797350309.364233460]: Got new plan[0m
+[0m[INFO] [1797350310.364266772]: Got new plan[0m
+[0m[INFO] [1797350311.364268404]: Got new plan[0m
+[0m[INFO] [1797350312.364200980]: Got new plan[0m
+[0m[INFO] [1797350313.364271860]: Got new plan[0m
+[0m[INFO] [1797350314.364216212]: Got new plan[0m
+[0m[INFO] [1797350315.364269076]: Got new plan[0m
+[0m[INFO] [1797350315.864243092]: Got new plan[0m
+[0m[INFO] [1797350316.564264404]: Got new plan[0m
+[0m[INFO] [1797350316.664271892]: Got new plan[0m
+[0m[INFO] [1797350316.764224020]: Got new plan[0m
+[0m[INFO] [1797350316.864224788]: Got new plan[0m
+[0m[INFO] [1797350317.464256116]: Got new plan[0m
+[0m[INFO] [1797350318.464264212]: Got new plan[0m
+[0m[INFO] [1797350319.464333588]: Got new plan[0m
+[0m[INFO] [1797350320.464273972]: Got new plan[0m
+[0m[INFO] [1797350321.464273460]: Got new plan[0m
+[0m[INFO] [1797350322.464234644]: Got new plan[0m
+[0m[INFO] [1797350323.464226036]: Got new plan[0m
+[0m[INFO] [1797350324.464283636]: Got new plan[0m
+[0m[INFO] [1797350324.964277684]: Got new plan[0m
+[0m[INFO] [1797350325.964250516]: Got new plan[0m
+[0m[INFO] [1797350326.364270452]: Got new plan[0m
+[0m[INFO] [1797350326.464275028]: Got new plan[0m
+[0m[INFO] [1797350327.464280916]: Got new plan[0m
+[0m[INFO] [1797350328.464230740]: Got new plan[0m
+[0m[INFO] [1797350329.464222484]: Got new plan[0m
+[0m[INFO] [1797350330.464229300]: Got new plan[0m
+[0m[INFO] [1797350331.464276532]: Got new plan[0m
+[0m[INFO] [1797350332.464212084]: Got new plan[0m
+[0m[INFO] [1797350334.464266228]: Got new plan[0m
+[0m[INFO] [1797350336.464271860]: Got new plan[0m
+[0m[INFO] [1797350337.464212980]: Got new plan[0m
+[0m[INFO] [1797350338.464256020]: Got new plan[0m
+[0m[INFO] [1797350339.464256468]: Got new plan[0m
+[0m[INFO] [1797350340.464255412]: Got new plan[0m
+[0m[INFO] [1797350341.464254996]: Got new plan[0m
+[0m[INFO] [1797350342.464236148]: Got new plan[0m
+[0m[INFO] [1797350343.464217492]: Got new plan[0m
+[0m[INFO] [1797350344.464202132]: Got new plan[0m
+[0m[INFO] [1797350345.464255284]: Got new plan[0m
+[0m[INFO] [1797350346.464266452]: Got new plan[0m
+[0m[INFO] [1797350347.464229812]: Got new plan[0m
+[0m[INFO] [1797350348.464272308]: Got new plan[0m
+[0m[INFO] [1797350349.464225972]: Got new plan[0m
+[0m[INFO] [1797350350.464282836]: Got new plan[0m
+[0m[INFO] [1797350351.464279604]: Got new plan[0m
+[0m[INFO] [1797350352.464273908]: Got new plan[0m
+[0m[INFO] [1797350353.464248788]: Got new plan[0m
+[0m[INFO] [1797350354.464229524]: Got new plan[0m
+[0m[INFO] [1797350355.464[33m[WARN] [1797350361.465177492]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350377.265850868]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350377.267666164]: Failed to get a plan.[0m
+[33m[WARN] [1797350380.765198196]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350389.865769428]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350389.965792500]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350396.165696148]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350401.065960180]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350401.166043092]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350401.266367124]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350401.366359444]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350401.368119316]: Failed to get a plan.[0m
+[33m[WARN] [1797350403.666380980]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350406.465483252]: Failed to get a plan.[0m
+[33m[WARN] [1797350408.864328468]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797350412.365303668]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350415.466050228]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350415.565706836]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350418.566065940]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350421.573576948]: NO PATH![0m
+[31m[ERROR] [1797350421.573674164]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[33m[WARN] [1797350421.865235316]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350421.866081972]: Failed to get a plan.[0m
+[33m[WARN] [1797350426.265598388]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350426.964599732]: Failed to get a plan.[0m
+[33m[WARN] [1797350427.165353492]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350427.265239476]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350427.365227380]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350432.065105492]: Failed to get a plan.[0m
+[33m[WARN] [1797350432.564247892]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[31m[ERROR] [1797350437.164577236]: Failed to get a plan.[0m
+[31m[ERROR] [1797350437.764235796]: Aborting because a valid plan could not be found. Even after executing all recovery behaviors[0m
+[33m[WARN] [1797350483.326096532]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350483.526258996]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350484.025975092]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350484.126314516]: DWA planner failed to produce path.[0m
+294004]: Got new plan[0m
+[0m[INFO] [1797350356.464266036]: Got new plan[0m
+[0m[INFO] [1797350357.464251988]: Got new plan[0m
+[0m[INFO] [1797350358.464231508]: Got new plan[0m
+[0m[INFO] [1797350359.464238932]: Got new plan[0m
+[0m[INFO] [1797350360.464282516]: Got new plan[0m
+[0m[INFO] [1797350361.264286100]: Got new plan[0m
+[0m[INFO] [1797350361.564282516]: Got new plan[0m
+[0m[INFO] [1797350362.564213492]: Got new plan[0m
+[0m[INFO] [1797350363.564208724]: Got new plan[0m
+[0m[INFO] [1797350364.564226036]: Got new plan[0m
+[0m[INFO] [1797350365.564250612]: Got new plan[0m
+[0m[INFO] [1797350366.564239732]: Got new plan[0m
+[0m[INFO] [1797350367.564217076]: Got new plan[0m
+[0m[INFO] [1797350368.564265460]: Got new plan[0m
+[0m[INFO] [1797350369.564241268]: Got new plan[0m
+[0m[INFO] [1797350370.564215412]: Got new plan[0m
+[0m[INFO] [1797350371.564278964]: Got new plan[0m
+[0m[INFO] [1797350372.564225780]: Got new plan[0m
+[0m[INFO] [1797350373.564228980]: Got new plan[0m
+[0m[INFO] [1797350374.564275316]: Got new plan[0m
+[0m[INFO] [1797350375.564274196]: Got new plan[0m
+[0m[INFO] [1797350376.564219732]: Got new plan[0m
+[0m[INFO] [1797350379.964242388]: Got new plan[0m
+[0m[INFO] [1797350380.864243764]: Got new plan[0m
+[0m[INFO] [1797350381.864240852]: Got new plan[0m
+[0m[INFO] [1797350382.864339636]: Got new plan[0m
+[0m[INFO] [1797350383.864253300]: Got new plan[0m
+[0m[INFO] [1797350384.864241588]: Got new plan[0m
+[0m[INFO] [1797350385.864223188]: Got new plan[0m
+[0m[INFO] [1797350386.864237652]: Got new plan[0m
+[0m[INFO] [1797350387.864242388]: Got new plan[0m
+[0m[INFO] [1797350388.864236052]: Got new plan[0m
+[0m[INFO] [1797350389.864244116]: Got new plan[0m
+[0m[INFO] [1797350389.964242708]: Got new plan[0m
+[0m[INFO] [1797350390.064280884]: Got new plan[0m
+[0m[INFO] [1797350391.064262964]: Got new plan[0m
+[0m[INFO] [1797350392.064245300]: Got new plan[0m
+[0m[INFO] [1797350393.064207284]: Got new plan[0m
+[0m[INFO] [1797350394.064262164]: Got new plan[0m
+[0m[INFO] [1797350395.064274484]: Got new plan[0m
+[0m[INFO] [1797350396.064276084]: Got new plan[0m
+[0m[INFO] [1797350396.264274644]: Got new plan[0m
+[0m[INFO] [1797350397.264226324]: Got new plan[0m
+[0m[INFO] [1797350398.264247892]: Got new plan[0m
+[0m[INFO] [1797350399.264185332]: Got new plan[0m
+[0m[INFO] [1797350400.264253012]: Got new plan[0m
+[0m[INFO] [1797350401.164282900]: Got new plan[0m
+[0m[INFO] [1797350401.264282388]: Got new plan[0m
+[0m[INFO] [1797350401.364307796]: Got new plan[0m
+[0m[INFO] [1797350402.964226612]: Got new plan[0m
+[0m[INFO] [1797350410.464276244]: Got new plan[0m
+[0m[INFO] [1797350411.464264116]: Got new plan[0m
+[0m[INFO] [1797350412.464283028]: Got new plan[0m
+[0m[INFO] [1797350413.464251284]: Got new plan[0m
+[0m[INFO] [1797350414.464217940]: Got new plan[0m
+[0m[INFO] [1797350415.464273588]: Got new plan[0m
+[0m[INFO] [1797350415.564257716]: Got new plan[0m
+[0m[INFO] [1797350415.664270132]: Got new plan[0m
+[0m[INFO] [1797350416.664907636]: Got new plan[0m
+[0m[INFO] [1797350417.664273108]: Got new plan[0m
+[0m[INFO] [1797350418.664267124]: Got new plan[0m
+[0m[INFO] [1797350419.664235092]: Got new plan[0m
+[0m[INFO] [1797350420.664282324]: Got new plan[0m
+[0m[INFO] [1797350425.964238036]: Got new plan[0m
+[0m[INFO] [1797350427.164267284]: Got new plan[0m
+[0m[INFO] [1797350427.264224852]: Got new plan[0m
+[0m[INFO] [1797350427.364214452]: Got new plan[0m
+[0m[INFO] [1797350476.524690356]: Got new plan[0m
+[0m[INFO] [1797350477.524674612]: Got new plan[0m
+[0m[INFO] [1797350478.524710516]: Got new plan[0m
+[0m[INFO] [1797350479.524703700]: Got new plan[0m
+[0m[INFO] [1797350480.524713556]: Got new plan[0m
+[0m[INFO] [1797350481.524696564]: Got new plan[0m
+[0m[INFO] [1797350482.524682548]: Got new plan[0m
+[0m[INFO] [1797350483.424706324]: Got new plan[0m
+[0m[INFO] [1797350483.624703028]: Got new plan[0m
+[0m[INFO] [1797350484.124719060]: Got new plan[0m
+[0m[INFO] [1797350484.224720404]: Got new plan[0m
+[0m[INFO] [17[31m[ERROR] [1797350489.200771316]: NO PATH![0m
+[31m[ERROR] [1797350489.200889652]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[31m[ERROR] [1797350490.167500884]: NO PATH![0m
+[31m[ERROR] [1797350490.167602804]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[33m[WARN] [1797350491.625756116]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350491.725694036]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350492.725468308]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350493.625441556]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350493.725497172]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350494.125422036]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350494.826048628]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350494.925509172]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350495.226352980]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350495.326479092]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350498.225501300]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350498.325570804]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350501.625918996]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350501.725733268]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350501.825804308]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350501.826625684]: Failed to get a plan.[0m
+[31m[ERROR] [1797350506.926174004]: Failed to get a plan.[0m
+[33m[WARN] [1797350507.024746420]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797350509.925473460]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350510.326273716]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350511.025563796]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350511.126423956]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350511.825508852]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350512.225497716]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350512.326382452]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350512.725564276]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350513.325465300]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350513.326215988]: Failed to get a plan.[0m
+[33m[WARN] [1797350514.425410580]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350514.525475092]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350516.325686036]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350518.326542964]: Failed to get a plan.[0m
+[33m[WARN] [1797350521.424735412]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[31m[ERROR] [1797350523.425346260]: Failed to get a plan.[0m
+[31m[ERROR] [1797350526.524712756]: Aborting because a valid plan could not be found. Even after executing all recovery behaviors[0m
+[33m[WARN] [1797350689.102024212]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+97350485.224694708]: Got new plan[0m
+[0m[INFO] [1797350486.224718356]: Got new plan[0m
+[0m[INFO] [1797350487.224720500]: Got new plan[0m
+[0m[INFO] [1797350488.224712244]: Got new plan[0m
+[0m[INFO] [1797350491.224710100]: Got new plan[0m
+[0m[INFO] [1797350491.724727764]: Got new plan[0m
+[0m[INFO] [1797350491.824697172]: Got new plan[0m
+[0m[INFO] [1797350492.824700084]: Got new plan[0m
+[0m[INFO] [1797350493.724690516]: Got new plan[0m
+[0m[INFO] [1797350493.824681428]: Got new plan[0m
+[0m[INFO] [1797350494.224677428]: Got new plan[0m
+[0m[INFO] [1797350494.924685396]: Got new plan[0m
+[0m[INFO] [1797350495.024698484]: Got new plan[0m
+[0m[INFO] [1797350495.324717428]: Got new plan[0m
+[0m[INFO] [1797350495.424726292]: Got new plan[0m
+[0m[INFO] [1797350496.424712596]: Got new plan[0m
+[0m[INFO] [1797350497.424713748]: Got new plan[0m
+[0m[INFO] [1797350498.324673908]: Got new plan[0m
+[0m[INFO] [1797350498.424676244]: Got new plan[0m
+[0m[INFO] [1797350499.424657972]: Got new plan[0m
+[0m[INFO] [1797350500.424723380]: Got new plan[0m
+[0m[INFO] [1797350501.424709268]: Got new plan[0m
+[0m[INFO] [1797350501.724715156]: Got new plan[0m
+[0m[INFO] [1797350501.824667444]: Got new plan[0m
+[0m[INFO] [1797350509.424689876]: Got new plan[0m
+[0m[INFO] [1797350510.024695380]: Got new plan[0m
+[0m[INFO] [1797350510.424727444]: Got new plan[0m
+[0m[INFO] [1797350511.124728756]: Got new plan[0m
+[0m[INFO] [1797350511.224729972]: Got new plan[0m
+[0m[INFO] [1797350511.924738484]: Got new plan[0m
+[0m[INFO] [1797350512.324728884]: Got new plan[0m
+[0m[INFO] [1797350512.424699188]: Got new plan[0m
+[0m[INFO] [1797350512.824697748]: Got new plan[0m
+[0m[INFO] [1797350513.924683604]: Got new plan[0m
+[0m[INFO] [1797350514.524679988]: Got new plan[0m
+[0m[INFO] [1797350514.624701780]: Got new plan[0m
+[0m[INFO] [1797350515.624666164]: Got new plan[0m
+[0m[INFO] [1797350549.438331252]: Got new plan[0m
+[0m[INFO] [1797350550.438236628]: Got new plan[0m
+[0m[INFO] [1797350551.438234868]: Got new plan[0m
+[0m[INFO] [1797350552.438207924]: Got new plan[0m
+[0m[INFO] [1797350553.438198164]: Got new plan[0m
+[0m[INFO] [1797350554.438197236]: Got new plan[0m
+[0m[INFO] [1797350555.438182580]: Got new plan[0m
+[0m[INFO] [1797350556.438186004]: Got new plan[0m
+[0m[INFO] [1797350557.438220276]: Got new plan[0m
+[0m[INFO] [1797350558.438252628]: Got new plan[0m
+[0m[INFO] [1797350559.438194740]: Got new plan[0m
+[0m[INFO] [1797350560.438246324]: Got new plan[0m
+[0m[INFO] [1797350561.438261300]: Got new plan[0m
+[0m[INFO] [1797350562.438239860]: Got new plan[0m
+[0m[INFO] [1797350562.938282260]: Goal reached[0m
+[0m[INFO] [1797350663.802014292]: Got new plan[0m
+[0m[INFO] [1797350664.802016820]: Got new plan[0m
+[0m[INFO] [1797350665.802009044]: Got new plan[0m
+[0m[INFO] [1797350666.802043156]: Got new plan[0m
+[0m[INFO] [1797350667.802001588]: Got new plan[0m
+[0m[INFO] [1797350668.802016404]: Got new plan[0m
+[0m[INFO] [1797350669.802020852]: Got new plan[0m
+[0m[INFO] [1797350670.802000852]: Got new plan[0m
+[0m[INFO] [1797350671.802003380]: Got new plan[0m
+[0m[INFO] [1797350672.802040308]: Got new plan[0m
+[0m[INFO] [1797350673.802024916]: Got new plan[0m
+[0m[INFO] [1797350674.802033044]: Got new plan[0m
+[0m[INFO] [1797350675.802007860]: Got new plan[0m
+[0m[INFO] [1797350676.801995732]: Got new plan[0m
+[0m[INFO] [1797350677.802014804]: Got new plan[0m
+[0m[INFO] [1797350678.802015924]: Got new plan[0m
+[0m[INFO] [1797350679.801980212]: Got new plan[0m
+[0m[INFO] [1797350680.802037684]: Got new plan[0m
+[0m[INFO] [1797350681.801995828]: Got new plan[0m
+[0m[INFO] [1797350682.802013044]: Got new plan[0m
+[0m[INFO] [1797350683.802019924]: Got new plan[0m
+[0m[INFO] [1797350684.801995572]: Got new plan[0m
+[0m[INFO] [1797350685.802019252]: Got new plan[0m
+[0m[INFO] [1797350686.802034772]: Got new plan[0m
+[0m[INFO] [1797350687.802005556]: Got new plan[0m
+[0m[INFO] [1797350688.802051668]: Got new plan[0m
+[0m[INFO] [1797350689.301991220]: Got new plan[0m
+[[31m[ERROR] [1797350693.266915668]: NO PATH![0m
+[31m[ERROR] [1797350693.267025716]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[33m[WARN] [1797350695.003013588]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350695.103092052]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350697.103924820]: Failed to get a plan.[0m
+[31m[ERROR] [1797350703.158208596]: NO PATH![0m
+[31m[ERROR] [1797350703.158326996]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[31m[ERROR] [1797350705.105310548]: Failed to get a plan.[0m
+[33m[WARN] [1797350706.602909396]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350706.903254964]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350720.903315316]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350721.303680052]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350721.403783156]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350721.602938644]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350721.703041940]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350722.903635732]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350723.802864372]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350723.903030644]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350724.102832628]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350724.602823252]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350724.702919476]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350726.403756532]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350726.503782100]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350728.547777748]: NO PATH![0m
+[31m[ERROR] [1797350728.547865908]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+[31m[ERROR] [1797350801.706862164]: Failed to get a plan.[0m
+[31m[ERROR] [1797350806.707025108]: Failed to get a plan.[0m
+[33m[WARN] [1797350806.806282324]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[31m[ERROR] [1797350811.707092052]: Failed to get a plan.[0m
+[31m[ERROR] [1797350811.906328532]: Aborting because a valid plan could not be found. Even after executing all recovery behaviors[0m
+[33m[WARN] [1797350826.433717652]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350828.333475444]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350828.632995380]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350832.697255444]: NO PATH![0m
+[31m[ERROR] [1797350832.697359732]: Failed to get a plan from potential when a legal potential was found. This shouldn't happen.[0m
+0m[INFO] [1797350690.302044724]: Got new plan[0m
+[0m[INFO] [1797350691.302047060]: Got new plan[0m
+[0m[INFO] [1797350692.302008084]: Got new plan[0m
+[0m[INFO] [1797350694.302005492]: Got new plan[0m
+[0m[INFO] [1797350695.102029684]: Got new plan[0m
+[0m[INFO] [1797350695.202022356]: Got new plan[0m
+[0m[INFO] [1797350696.202014420]: Got new plan[0m
+[0m[INFO] [1797350698.202008980]: Got new plan[0m
+[0m[INFO] [1797350700.202044628]: Got new plan[0m
+[0m[INFO] [1797350701.202082612]: Got new plan[0m
+[0m[INFO] [1797350702.202003924]: Got new plan[0m
+[0m[INFO] [1797350704.202053204]: Got new plan[0m
+[0m[INFO] [1797350706.901972372]: Got new plan[0m
+[0m[INFO] [1797350707.002039540]: Got new plan[0m
+[0m[INFO] [1797350708.002005268]: Got new plan[0m
+[0m[INFO] [1797350709.002008692]: Got new plan[0m
+[0m[INFO] [1797350710.002022420]: Got new plan[0m
+[0m[INFO] [1797350711.002043764]: Got new plan[0m
+[0m[INFO] [1797350712.002015540]: Got new plan[0m
+[0m[INFO] [1797350713.002028052]: Got new plan[0m
+[0m[INFO] [1797350714.002017364]: Got new plan[0m
+[0m[INFO] [1797350715.002071060]: Got new plan[0m
+[0m[INFO] [1797350716.002008340]: Got new plan[0m
+[0m[INFO] [1797350717.002011636]: Got new plan[0m
+[0m[INFO] [1797350718.002018484]: Got new plan[0m
+[0m[INFO] [1797350719.002027604]: Got new plan[0m
+[0m[INFO] [1797350720.002020180]: Got new plan[0m
+[0m[INFO] [1797350721.002037236]: Got new plan[0m
+[0m[INFO] [1797350721.402041748]: Got new plan[0m
+[0m[INFO] [1797350721.502049908]: Got new plan[0m
+[0m[INFO] [1797350721.702032148]: Got new plan[0m
+[0m[INFO] [1797350721.802021748]: Got new plan[0m
+[0m[INFO] [1797350722.802030196]: Got new plan[0m
+[0m[INFO] [1797350723.002038868]: Got new plan[0m
+[0m[INFO] [1797350723.902030548]: Got new plan[0m
+[0m[INFO] [1797350724.002014804]: Got new plan[0m
+[0m[INFO] [1797350724.202015124]: Got new plan[0m
+[0m[INFO] [1797350724.702010100]: Got new plan[0m
+[0m[INFO] [1797350724.802007732]: Got new plan[0m
+[0m[INFO] [1797350725.802004628]: Got new plan[0m
+[0m[INFO] [1797350726.502041076]: Got new plan[0m
+[0m[INFO] [1797350726.602006036]: Got new plan[0m
+[0m[INFO] [1797350727.601987412]: Got new plan[0m
+[0m[INFO] [1797350729.602016692]: Got new plan[0m
+[0m[INFO] [1797350730.602065588]: Got new plan[0m
+[0m[INFO] [1797350731.601958164]: Got new plan[0m
+[0m[INFO] [1797350732.602042836]: Got new plan[0m
+[0m[INFO] [1797350733.602034548]: Got new plan[0m
+[0m[INFO] [1797350734.601994068]: Got new plan[0m
+[0m[INFO] [1797350735.602029780]: Got new plan[0m
+[0m[INFO] [1797350736.602016468]: Got new plan[0m
+[0m[INFO] [1797350737.602116244]: Got new plan[0m
+[0m[INFO] [1797350738.602012052]: Got new plan[0m
+[0m[INFO] [1797350739.602050036]: Got new plan[0m
+[0m[INFO] [1797350740.601997940]: Got new plan[0m
+[0m[INFO] [1797350741.602007380]: Got new plan[0m
+[0m[INFO] [1797350742.602004436]: Got new plan[0m
+[0m[INFO] [1797350743.402046164]: Goal reached[0m
+[0m[INFO] [1797350818.332222484]: Got new plan[0m
+[0m[INFO] [1797350819.332183092]: Got new plan[0m
+[0m[INFO] [1797350820.332218964]: Got new plan[0m
+[0m[INFO] [1797350821.332222548]: Got new plan[0m
+[0m[INFO] [1797350822.332202484]: Got new plan[0m
+[0m[INFO] [1797350823.332182548]: Got new plan[0m
+[0m[INFO] [1797350824.332179604]: Got new plan[0m
+[0m[INFO] [1797350825.332216340]: Got new plan[0m
+[0m[INFO] [1797350826.332247284]: Got new plan[0m
+[0m[INFO] [1797350826.532208244]: Got new plan[0m
+[0m[INFO] [1797350827.532197940]: Got new plan[0m
+[0m[INFO] [1797350828.432230516]: Got new plan[0m
+[0m[INFO] [1797350828.732143412]: Got new plan[0m
+[0m[INFO] [1797350829.732225620]: Got new plan[0m
+[0m[INFO] [1797350830.732230548]: Got new plan[0m
+[0m[INFO] [1797350831.732209492]: Got new plan[0m
+[0m[INFO] [1797350833.732233652]: Got new plan[0m
+[0m[INFO] [1797350834.732169780]: Got new plan[0m
+[0m[INFO] [1797350835.732236404]: Got new plan[0m
+[0m[INFO] [1797350836.732203380]: Got new plan[0m
+[0m[INFO] [1797350837.732199476]: Got new[33m[WARN] [1797350838.833206164]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350838.933291060]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350839.532948308]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350839.633280820]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350839.733273460]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350839.833282132]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350839.933309556]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350840.234412596]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350840.334452788]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350840.336250964]: Failed to get a plan.[0m
+[33m[WARN] [1797350842.433562900]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350842.533307124]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350842.633251540]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350842.733864436]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350842.833933460]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350843.433857524]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350843.533792116]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350844.233619188]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350844.333426900]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350847.133023060]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350847.134069428]: Failed to get a plan.[0m
+[31m[ERROR] [1797350852.232876404]: Failed to get a plan.[0m
+[33m[WARN] [1797350852.332202548]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797350856.433911924]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797350856.532250164]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797350856.733193236]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797350856.832206228]: Aborting because a valid control could not be found. Even after executing all recovery behaviors[0m

@@ -1,7 +1,7 @@
 # CLAUDE.md – TRON1 autonomous navigation (TRON Control)
 
-Start here, then read **docs/HANDOFF.md** (full state, procedures, next steps) and the newest
-`docs/NOTES_*_lab.md`.
+Start here, then read **docs/HANDOFF.md** (full state, versions, procedures, open problems) and the
+newest `docs/NOTES_*_lab.md`. Current version: **TRON Control 1.6.2** (branch `tron-control-1.6.2`).
 
 ## Who / how to talk
 - The user (Morgana) is a university student. She writes **Hungarian**: answer in Hungarian,
@@ -34,4 +34,7 @@ able to run the demo **without Claude**, using the TRON Control GUI on the Dell 
 - `bridge/tron_cmd_bridge.py`: the only thing that sends motion (WebSocket to the motion host).
 - `tron_nav/`: ROS package (localizer, levelled scan, move_base config, guard, sim, places/).
 - `map_from_pcd.py`: FAST-LIO PCD → 2D map. `tron_nav/tools/make_nav_map.py`: map → planning map.
-- Tests: `test_*.py` (GUI/logic), `bridge/test_bridge.py`, `tron_nav/tools/run_sim_tests.sh` (Dell).
+- Tests: `test_*.py` (GUI/logic), `bridge/test_bridge.py`, `tron_nav/tools/run_sim_tests.sh` (Dell;
+  `CASES="a b"` runs only some cases, `PLACE=lab` default).
+- No floor tape or lab-only tricks: everything must also work on campus (Morgana, 2026-12-15).
+- The robot keeps a gap (≥ ~0.10 m real body ↔ obstacle); prefer stopping over squeezing past.

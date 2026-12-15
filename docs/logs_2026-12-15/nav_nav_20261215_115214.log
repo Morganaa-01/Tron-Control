@@ -1,0 +1,181 @@
+Multi thread started 
+p_pre->lidar_type 1
+~~~~/home/guest/catkin_ws/src/fast-lio-mapping_and_localization-sc-qn/third_party/FAST_LIO/ file opened
+[33m[WARN] [1797328336.123724868]: No point, skip this scan!
+[0m
+[33m[WARN] [1797329154.847787460]: Costmap2DROS transform timeout. Current time: 1797329154.8476, global_pose stamp: 1797329154.3180, tolerance: 0.5000[0m
+[31m[ERROR] [1797329165.924186692]: Failed to get a plan.[0m
+[33m[WARN] [1797329171.021041860]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[31m[ERROR] [1797329171.123932388]: Failed to get a plan.[0m
+[31m[ERROR] [1797329176.121089828]: Aborting because a valid plan could not be found. Even after executing all recovery behaviors[0m
+[33m[WARN] [1797329266.143232292]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797329272.945096612]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797329272.946219748]: Failed to get a plan.[0m
+[33m[WARN] [1797329278.945420164]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797329279.044819556]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797329279.144899684]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797329279.244675908]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797329279.245833124]: Failed to get a plan.[0m
+[31m[ERROR] [1797329286.343226148]: Aborting because the robot appears to be oscillating over and over. Even after executing all recovery behaviors[0m
+[0m[INFO] [1797328336.762671428]: global_costmap: Using plugin "static_layer"[0m
+[0m[INFO] [1797328336.785145476]: Requesting the map...[0m
+[0m[INFO] [1797328336.991324804]: Resizing costmap to 431 X 255 at 0.050000 m/pix[0m
+[0m[INFO] [1797328337.091093124]: Received a 431 X 255 map at 0.050000 m/pix[0m
+[0m[INFO] [1797328337.091187524]: Subscribing to updates[0m
+[0m[INFO] [1797328337.104326884]: global_costmap: Using plugin "obstacle_layer"[0m
+[0m[INFO] [1797328337.111463524]:     Subscribed to Topics: scan[0m
+[0m[INFO] [1797328337.147161604]: global_costmap: Using plugin "inflation_layer"[0m
+[0m[INFO] [1797328337.203533764]: local_costmap: Using plugin "obstacle_layer"[0m
+[0m[INFO] [1797328337.206195844]:     Subscribed to Topics: scan[0m
+[0m[INFO] [1797328337.224773732]: local_costmap: Using plugin "inflation_layer"[0m
+[0m[INFO] [1797328337.259403684]: Created local_planner dwa_local_planner/DWAPlannerROS[0m
+[0m[INFO] [1797328337.262260836]: Sim period is set to 0.10[0m
+[0m[INFO] [1797328337.857684740]: Recovery behavior will clear layer 'obstacle_layer'[0m
+[0m[INFO] [1797328337.909835652]: odom received![0m
+[0m[INFO] [1797329246.043210436]: Got new plan[0m
+[0m[INFO] [1797329247.043180324]: Got new plan[0m
+[0m[INFO] [1797329248.043215396]: Got new plan[0m
+[0m[INFO] [1797329249.043279332]: Got new plan[0m
+[0m[INFO] [1797329250.043191108]: Got new plan[0m
+[0m[INFO] [1797329251.043217348]: Got new plan[0m
+[0m[INFO] [1797329252.043220164]: Got new plan[0m
+[0m[INFO] [1797329253.043200964]: Got new plan[0m
+[0m[INFO] [1797329254.043199204]: Got new plan[0m
+[0m[INFO] [1797329255.043240708]: Got new plan[0m
+[0m[INFO] [1797329256.043224900]: Got new plan[0m
+[0m[INFO] [1797329257.043201540]: Got new plan[0m
+[0m[INFO] [1797329258.043225476]: Got new plan[0m
+[0m[INFO] [1797329259.043209124]: Got new plan[0m
+[0m[INFO] [1797329260.043207140]: Got new plan[0m
+[0m[INFO] [1797329261.043212228]: Got new plan[0m
+[0m[INFO] [1797329262.043230404]: Got new plan[0m
+[0m[INFO] [1797329263.043223716]: Got new plan[0m
+[0m[INFO] [1797329264.043224356]: Got new plan[0m
+[0m[INFO] [1797329265.043225252]: Got new plan[0m
+[0m[INFO] [1797329266.043217764]: Got new plan[0m
+[0m[INFO] [1797329266.343252068]: Got new plan[0m
+[0m[INFO] [1797329267.343217316]: Got new plan[0m
+[0m[INFO] [1797329268.343564836]: Got new plan[0m
+[0m[INFO] [1797329269.343224132]: Got new plan[0m
+[0m[INFO] [1797329270.343171940]: Got new plan[0m
+[0m[INFO] [1797329271.343245348]: Got new plan[0m
+[0m[INFO] [1797329272.343199140]: Got new plan[0m
+[0m[INFO] [1797329273.843212292]: Got new plan[0m
+[0m[INFO] [1797329274.843213732]: Got new plan[0m
+[0m[INFO] [1797329275.843231460]: Got new plan[0m
+[0m[INFO] [1797329276.843183876]: Got new plan[0m
+[0m[INFO] [1797329277.843221732]: Got new plan[0m
+[0m[INFO] [1797329278.843232004]: Got new plan[0m
+[0m[INFO] [1797329279.043210756]: Got new plan[0m
+[0m[INFO] [1797329279.143227012]: Got new plan[0m
+[0m[INFO] [1797329279.243212324]: Got new plan[0m
+[0m[INFO] [1797329279.843196100]: Got new plan[0m
+[0m[INFO] [1797329280.843239236]: Got new plan[0m
+[0m[INFO] [1797329281.843198436]: Got new plan[0m
+[0m[INFO] [1797329282.843213732]: Got new plan[0m
+[0m[INFO] [1797329283.843219236]: Got new plan[0m
+[0m[INFO] [1797329284.843247812]: Got new plan[0m
+[0m[INFO] [1797329285.843211748]: Got new plan[0m
+[0m[INFO] [1797329306.050323108]: Got new plan[0m
+[0m[INFO] [1797329307.050285124]: Got new plan[0m
+[0m[INFO] [1797329308.050314596]: Got new plan[0m
+[0m[INFO] [1797329309.050303108]: Got new plan[0m
+[0m[INFO] [1797329310.050309028]: Got new plan[0m
+[0m[INFO] [1797329311.050307492]: Got new plan[0m
+[0m[INFO] [1797329312.050282116]: Got new plan[0m
+[0m[INFO] [1797329313.050296900]: Got new plan[0m
+[0m[INFO] [1797329314.050304804]: Got new plan[0m
+[0m[INFO] [1797329315.050303140]: Got new plan[0m
+[0m[INFO] [1797329316.050296740]: Got new plan[0m
+[0m[INFO] [1797329317.050287940]: Got new plan[0m
+[0m[INFO] [1797329318.050[33m[WARN] [1797329326.150325476]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[31m[ERROR] [1797329346.450308388]: Aborting because the robot appears to be oscillating over and over. Even after executing all recovery behaviors[0m
+[31m[ERROR] [1797329444.140755556]: Failed to get a plan.[0m
+[33m[WARN] [1797329487.639712484]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+326052]: Got new plan[0m
+[0m[INFO] [1797329319.050327716]: Got new plan[0m
+[0m[INFO] [1797329320.050311140]: Got new plan[0m
+[0m[INFO] [1797329321.050311556]: Got new plan[0m
+[0m[INFO] [1797329322.050308132]: Got new plan[0m
+[0m[INFO] [1797329323.050288452]: Got new plan[0m
+[0m[INFO] [1797329324.050323684]: Got new plan[0m
+[0m[INFO] [1797329325.050305700]: Got new plan[0m
+[0m[INFO] [1797329326.050319172]: Got new plan[0m
+[0m[INFO] [1797329326.350315140]: Got new plan[0m
+[0m[INFO] [1797329327.350324036]: Got new plan[0m
+[0m[INFO] [1797329328.350325924]: Got new plan[0m
+[0m[INFO] [1797329329.350327428]: Got new plan[0m
+[0m[INFO] [1797329330.350344804]: Got new plan[0m
+[0m[INFO] [1797329331.350335940]: Got new plan[0m
+[0m[INFO] [1797329332.350331684]: Got new plan[0m
+[0m[INFO] [1797329333.350319876]: Got new plan[0m
+[0m[INFO] [1797329334.350332772]: Got new plan[0m
+[0m[INFO] [1797329335.350380196]: Got new plan[0m
+[0m[INFO] [1797329336.350310500]: Got new plan[0m
+[0m[INFO] [1797329337.350318980]: Got new plan[0m
+[0m[INFO] [1797329338.350342564]: Got new plan[0m
+[0m[INFO] [1797329339.350327844]: Got new plan[0m
+[0m[INFO] [1797329340.350366340]: Got new plan[0m
+[0m[INFO] [1797329341.350320260]: Got new plan[0m
+[0m[INFO] [1797329342.350326244]: Got new plan[0m
+[0m[INFO] [1797329343.350315972]: Got new plan[0m
+[0m[INFO] [1797329344.350339332]: Got new plan[0m
+[0m[INFO] [1797329345.350467492]: Got new plan[0m
+[0m[INFO] [1797329346.350329540]: Got new plan[0m
+[0m[INFO] [1797329441.239737444]: Got new plan[0m
+[0m[INFO] [1797329442.239690532]: Got new plan[0m
+[0m[INFO] [1797329443.239686660]: Got new plan[0m
+[0m[INFO] [1797329446.239686596]: Got new plan[0m
+[0m[INFO] [1797329447.239707396]: Got new plan[0m
+[0m[INFO] [1797329448.239689156]: Got new plan[0m
+[0m[INFO] [1797329449.239711236]: Got new plan[0m
+[0m[INFO] [1797329450.239660484]: Got new plan[0m
+[0m[INFO] [1797329451.239664484]: Got new plan[0m
+[0m[INFO] [1797329452.239679460]: Got new plan[0m
+[0m[INFO] [1797329453.239696740]: Got new plan[0m
+[0m[INFO] [1797329454.239695268]: Got new plan[0m
+[0m[INFO] [1797329455.239688996]: Got new plan[0m
+[0m[INFO] [1797329456.239684164]: Got new plan[0m
+[0m[INFO] [1797329457.239703268]: Got new plan[0m
+[0m[INFO] [1797329458.239705796]: Got new plan[0m
+[0m[INFO] [1797329459.239690724]: Got new plan[0m
+[0m[INFO] [1797329460.239686020]: Got new plan[0m
+[0m[INFO] [1797329461.239659940]: Got new plan[0m
+[0m[INFO] [1797329462.239700996]: Got new plan[0m
+[0m[INFO] [1797329463.239684356]: Got new plan[0m
+[0m[INFO] [1797329464.239748228]: Got new plan[0m
+[0m[INFO] [1797329465.239695652]: Got new plan[0m
+[0m[INFO] [1797329466.239700644]: Got new plan[0m
+[0m[INFO] [1797329467.239701636]: Got new plan[0m
+[0m[INFO] [1797329468.239713636]: Got new plan[0m
+[0m[INFO] [1797329469.239687012]: Got new plan[0m
+[0m[INFO] [1797329470.239667364]: Got new plan[0m
+[0m[INFO] [1797329471.239654436]: Got new plan[0m
+[0m[INFO] [1797329472.239718628]: Got new plan[0m
+[0m[INFO] [1797329473.239686628]: Got new plan[0m
+[0m[INFO] [1797329474.239694148]: Got new plan[0m
+[0m[INFO] [1797329475.239655172]: Got new plan[0m
+[0m[INFO] [1797329476.239644132]: Got new plan[0m
+[0m[INFO] [1797329477.239676324]: Got new plan[0m
+[0m[INFO] [1797329478.239699460]: Got new plan[0m
+[0m[INFO] [1797329479.239691140]: Got new plan[0m
+[0m[INFO] [1797329480.239687620]: Got new plan[0m
+[0m[INFO] [1797329481.239656196]: Got new plan[0m
+[0m[INFO] [1797329482.239682020]: Got new plan[0m
+[0m[INFO] [1797329483.239702020]: Got new plan[0m
+[0m[INFO] [1797329484.239694404]: Got new plan[0m
+[0m[INFO] [1797329485.239701828]: Got new plan[0m
+[0m[INFO] [1797329486.239663844]: Got new plan[0m
+[0m[INFO] [1797329487.239680132]: Got new plan[0m
+[0m[INFO] [1797329487.839680996]: Got new plan[0m
+[0m[INFO] [1797329488.839678820]: Got new plan[0m
+[0m[INFO] [1797329489.839722468]: Got new plan[0m
+[0m[INFO] [1797329490.839708516]: Got new plan[0m
+[0m[INFO] [17[33m[WARN] [1797329506.141530788]: DWA planner failed to produce path.[0m
+[33m[WARN] [1797329506.341570372]: DWA planner failed to produce path.[0m
+[31m[ERROR] [1797329506.342909028]: Failed to get a plan.[0m
+[31m[ERROR] [1797329511.343515396]: Failed to get a plan.[0m
+[33m[WARN] [1797329511.439688132]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797329531.639715716]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[33m[WARN] [1797329552.739674532]: Clearing both costmaps outside a square (2.00m) large centered on the robot.[0m
+[31m[ERROR] [1797329572.939691972]: Aborting because the robot appears to be oscillating over and over. Even after executing all recovery behaviors[0m

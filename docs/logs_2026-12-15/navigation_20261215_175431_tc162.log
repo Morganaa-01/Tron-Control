@@ -1,0 +1,147 @@
+17:54:31 Navigation log: /home/dell/.local/state/tron-control/navigation_20261215_175431.log
+17:56:31 ① Update: … in progress
+17:56:31 Copying to the robot: tron_nav + bridge, then the bridge tests…
+17:56:57 Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED
+17:56:57 ① Update: ● done, tests OK (17:56)
+17:57:00 ② Navigation: … in progress
+17:57:02 LiDAR running, mapping not running. Starting navigation: bash ~/tron_ws/tron_nav/tools/start_nav.sh place:=lab
+17:57:02 nav: /home/dell/.local/state/tron-control/nav_nav_20261215_175702.log
+17:57:10 Recording (rosbag, max 500 MB): /home/dell/.local/state/tron-control/nav_recordings
+17:57:10 ② Navigation: … starting, wait ~20 s
+17:57:10 Obstacle guard: clear
+17:57:11 ② Navigation: ● running (9 s)
+17:57:20 ③ RViz: ↗ opened (17:57)
+17:57:33 ⌂ Start point: … start pose sent, matching…
+17:57:33 Start point: init 0.000 0.000 0.0 0.15 7.5
+17:57:33 nav: initial pose sent (0.000 0.000 0.0 0.15 7.5)
+17:57:33 ④ Localization: ● localized (0.78)
+17:57:33 ⌂ Start point: ● localized (0.78)
+17:57:54 bridge: /home/dell/.local/state/tron-control/nav_bridge_20261215_175754.log
+17:57:54 ⑤ Motion: ● ENABLED
+17:58:23 Goal: ACTIVE This goal has been accepted by the simple action server
+17:58:23 new goal 7.53 m away: fence centre moved to the robot, radius 8.0 m
+17:58:34 Obstacle guard: STOP: obstacle ahead, too close to turn
+17:58:36 Obstacle guard: clear
+17:58:36 Obstacle guard: STOP: obstacle ahead, too close to turn
+17:58:36 Obstacle guard: clear
+17:58:38 Obstacle guard: STOP: obstacle ahead
+17:58:43 Obstacle guard: clear
+17:58:48 Obstacle guard: TURN in place 61 deg
+17:58:54 Obstacle guard: STOP: obstacle ahead
+17:58:55 Obstacle guard: clear
+17:59:21 Goal: PENDING
+17:59:21 Goal: ACTIVE This goal has been accepted by the simple action server
+17:59:21 Obstacle guard: TURN in place -170 deg
+17:59:21 new goal 7.39 m away: fence centre moved to the robot, radius 8.0 m
+17:59:40 Obstacle guard: STOP: too close to turn
+17:59:41 Obstacle guard: clear
+17:59:41 Obstacle guard: STOP: obstacle ahead, too close to turn
+17:59:43 Obstacle guard: clear
+17:59:47 Obstacle guard: STOP: obstacle ahead, too close to turn
+17:59:50 Obstacle guard: clear
+17:59:50 Obstacle guard: STOP: obstacle ahead, too close to turn
+17:59:56 Obstacle guard: clear
+17:59:56 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:00:01 Obstacle guard: clear
+18:00:03 Obstacle guard: STOP: too close to turn
+18:00:03 Obstacle guard: clear
+18:00:10 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:00:12 Obstacle guard: clear
+18:00:12 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:00:15 Obstacle guard: clear
+18:00:16 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:00:18 Obstacle guard: clear
+18:00:19 Obstacle guard: STOP: too close to turn
+18:00:21 Obstacle guard: TURN in place 63 deg
+18:00:22 Obstacle guard: clear
+18:00:26 Obstacle guard: TURN in place 66 deg
+18:00:26 Obstacle guard: STOP: too close to turn
+18:00:26 Obstacle guard: clear
+18:00:27 Obstacle guard: TURN in place 71 deg
+18:00:27 Obstacle guard: STOP: too close to turn
+18:00:27 Obstacle guard: clear
+18:00:38 Goal: ABORTED Failed to find a valid plan. Even after executing recovery behaviors.
+18:00:42 HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+18:00:42 nav: cancel sent
+18:00:56 HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+18:01:16 Goal: ACTIVE This goal has been accepted by the simple action server
+18:01:16 new goal 6.23 m away: fence centre moved to the robot, radius 7.7 m
+18:01:23 Obstacle guard: STOP: obstacle ahead
+18:01:23 Obstacle guard: clear
+18:01:23 Obstacle guard: STOP: obstacle ahead
+18:01:24 Obstacle guard: clear
+18:01:24 Obstacle guard: STOP: obstacle ahead
+18:01:25 Obstacle guard: clear
+18:01:32 Obstacle guard: STOP: obstacle ahead
+18:01:33 Obstacle guard: clear
+18:01:33 Obstacle guard: STOP: too close to turn
+18:01:33 Obstacle guard: clear
+18:01:34 Obstacle guard: STOP: too close to turn
+18:01:34 Obstacle guard: clear
+18:01:34 Obstacle guard: STOP: too close to turn
+18:01:35 Obstacle guard: clear
+18:01:36 Obstacle guard: STOP: too close to turn
+18:01:36 Obstacle guard: clear
+18:01:36 Obstacle guard: STOP: obstacle ahead
+18:01:37 Obstacle guard: clear
+18:01:38 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:01:40 Obstacle guard: clear
+18:01:41 Obstacle guard: STOP: obstacle ahead
+18:01:41 Obstacle guard: clear
+18:01:49 Obstacle guard: TURN in place 114 deg
+18:01:49 Obstacle guard: STOP: too close to turn
+18:01:53 Obstacle guard: clear
+18:01:54 Obstacle guard: STOP: too close to turn
+18:01:54 Obstacle guard: clear
+18:01:54 Obstacle guard: STOP: too close to turn
+18:01:56 Obstacle guard: clear
+18:02:06 Goal: ABORTED Failed to find a valid plan. Even after executing recovery behaviors.
+18:02:08 HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+18:02:08 nav: cancel sent
+18:02:29 Goal: ACTIVE This goal has been accepted by the simple action server
+18:02:29 Obstacle guard: TURN in place -165 deg
+18:02:29 new goal 1.66 m away: fence centre moved to the robot, radius 3.2 m
+18:02:43 Goal: SUCCEEDED Goal reached.
+18:03:01 HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+18:03:01 nav: cancel sent
+18:03:02 HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+18:03:07 HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+18:04:24 Goal: ACTIVE This goal has been accepted by the simple action server
+18:04:25 new goal 6.97 m away: fence centre moved to the robot, radius 8.0 m
+18:04:29 Obstacle guard: STOP: obstacle ahead
+18:04:55 Obstacle guard: clear
+18:04:55 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:05:04 Obstacle guard: clear
+18:05:05 Obstacle guard: STOP: too close to turn
+18:05:06 Obstacle guard: clear
+18:05:07 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:05:20 Obstacle guard: clear
+18:05:21 Obstacle guard: STOP: obstacle ahead
+18:05:21 Obstacle guard: clear
+18:05:22 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:05:23 Obstacle guard: clear
+18:05:23 Obstacle guard: STOP: obstacle ahead
+18:05:23 Obstacle guard: clear
+18:05:27 Obstacle guard: STOP: obstacle ahead, too close to turn
+18:05:28 Obstacle guard: clear
+18:05:43 Goal: SUCCEEDED Goal reached.
+18:05:52 HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+18:05:52 nav: cancel sent
+18:05:53 HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+18:06:42 Goal: ACTIVE This goal has been accepted by the simple action server
+18:06:42 new goal 5.20 m away: fence centre moved to the robot, radius 6.7 m
+18:06:52 Goal: ABORTED Failed to find a valid plan. Even after executing recovery behaviors.
+18:06:58 Goal: ACTIVE This goal has been accepted by the simple action server
+18:06:59 new goal 6.26 m away: fence centre moved to the robot, radius 7.8 m
+18:07:04 Obstacle guard: STOP: obstacle ahead
+18:07:05 Obstacle guard: clear
+18:07:07 Obstacle guard: STOP: obstacle ahead
+18:07:08 Obstacle guard: clear
+18:07:18 Obstacle guard: STOP: obstacle ahead
+18:07:19 Obstacle guard: clear
+18:07:19 Obstacle guard: STOP: obstacle ahead
+18:07:19 Obstacle guard: clear
+18:07:37 Goal: ABORTED Failed to find a valid control. Even after executing recovery behaviors.
+18:08:55 HIBA – The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.
+18:08:55 nav: cancel sent
+18:08:56 HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.

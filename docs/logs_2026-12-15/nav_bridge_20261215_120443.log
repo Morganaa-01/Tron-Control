@@ -1,0 +1,12 @@
+12:04:43 connected to ws://10.192.1.2:5000
+12:04:43 motion host clock differs from this computer by +234707 ms; request timestamps follow the motion host clock
+12:04:43 >> {"accid": "WF_TRON1A_441", "title": "request_enable_odom", "timestamp": 1797329083722, "guid": "d0b78bc88c0949ccb60b6211a2316a51", "data": {"enable": true}}
+12:04:43 robot status: WALK (battery 71%, sw robot-tron1-r-3.5.10.20250905142500)
+12:04:43 << {"accid":"WF_TRON1A_441","title":"response_enable_odom","guid":"d0b78bc88c0949ccb60b6211a2316a51","timestamp":1797329318430.7568359,"data":{"enable":true,"result":"success"}}
+12:04:43 fence centre set at odom x=2.61 y=-7.52 (radius 3.0 m)
+12:04:43 odom: twist_linear=[-0.014994997892056286, 0.0038540606507103067, -0.0014116657985589437] twist_angular=[-0.007591783534735441, 0.024447821080684662, 0.004701367113739252] position=[2.6095484668845157, -7.5230143489885, 0.7988305989409743]
+12:04:44 odom: twist_linear=[-0.009009560460050685, 0.005964598030308207, 0.0024337976516422134] twist_angular=[-0.002265461254864931, -0.1300155371427536, 0.02254454605281353] position=[2.6095154208603364, -7.523800596769391, 0.7988019519916081]
+12:04:44 walk mode request skipped: robot is not walking (no fresh localization status); nothing will move
+12:04:44 odom: twist_linear=[-0.0014331342709654406, 0.0016264345582856442, 0.0021506890349327658] twist_angular=[0.0011966482270509005, 0.009800435043871403, -0.01154391560703516] position=[2.610603061025755, -7.524737470047397, 0.7987065497471996]
+12:04:44 bridge exited
+Connection to 10.192.1.3 closed.

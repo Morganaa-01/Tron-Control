@@ -1,0 +1,36 @@
+Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED
+HIBA – NO MATCH near the 2D Pose Estimate (score 0.50). Try again, closer and with the right heading.
+HIBA – AMBIGUOUS: several places look alike - use Kezdopont or a 2D Pose Estimate. Candidates: x 6.7 y -3.0 74 deg (0.77); x 8.1 y -2.5 -115 deg (0.75); x -1.4 y 0.1 -55 deg (0.72)
+HIBA – NO MATCH near the 2D Pose Estimate (score 0.52). Try again, closer and with the right heading.
+④ Localization: ● localized (0.78)
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 3.62 m away: fence centre moved to the robot, radius 5.1 m
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Goal: PENDING
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 5.01 m away: fence centre moved to the robot, radius 6.5 m
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: too close to turn
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Goal: PENDING
+Goal: ACTIVE This goal has been accepted by the simple action server
+Obstacle guard: TURN in place 161 deg
+new goal 1.70 m away: fence centre moved to the robot, radius 3.2 m
+Obstacle guard: STOP: too close to turn
+Goal: SUCCEEDED Goal reached.
+Goal: ACTIVE This goal has been accepted by the simple action server
+new goal 5.42 m away: fence centre moved to the robot, radius 6.9 m
+Obstacle guard: STOP: too close to turn
+Obstacle guard: TURN in place 61 deg
+Obstacle guard: TURN in place 62 deg
+Obstacle guard: TURN in place 70 deg
+Obstacle guard: STOP: obstacle ahead, too close to turn
+Obstacle guard: STOP: too close to turn
+Goal: SUCCEEDED Goal reached.
+HIBA – The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.
+HIBA – a navigáció kimenetének vége:
+HIBA – could not check the robot: SSH command failed

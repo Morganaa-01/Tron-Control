@@ -3,40 +3,46 @@
 Written so that a new Claude session (or person) with no memory can continue. Read
 `CLAUDE.md` first (rules). Newest lab notes: `docs/NOTES_2026-12-15_lab.md`.
 
-## 1. Goal and status in one paragraph
-Goal: TRON1 drives autonomously A→B in the lab, later on campus; demo runnable by the professor
-from the TRON Control GUI. Status (2026-12-15 evening): **first real autonomous runs work in the lab** –
-a 3 m A→B at 12:10, then **4 goals in a row (2–6 m) with in-place turns** at 13:26–13:28.
-Afternoon: the lab was re-mapped (`lab_1215V3`, nobody near the robot); localization uses an
-**outline-only** map (score ~0.78 at the start mark), planning uses the solid map. TRON Control
-**1.6.1** adds the ⌂ Kezdőpont button, a ④ that never throws away a good pose, a live
-"Mi történik most?" panel and a clean close. Open problems: ④ (whole-map search) is still ambiguous
-in the cluttered lab (use Kezdőpont), sudden obstacles make the robot stop and give up instead of
-detouring, the lab's free corridors are narrow.
+## 1. Goal and status
+Goal: TRON1 drives autonomously A→B in the lab, later on campus ("Campus Heart"); the demo must be
+runnable by the professor from the TRON Control GUI (`BEMUTATO_HU.txt`) without Claude.
+**Everything must also work on campus → no floor tape / lab-only tricks.**
 
-**1.6.2** (after the 1.6.1 live test, where the robot touched a chair leg with its wheel while
-slowly passing it): obstacle scan `/tron/scan_obs` from 0.06 m (floor noise measured -0.02..+0.01 m),
-`tron_scan_memory` keeps obstacles that enter the LiDAR's 0.45 m blind zone (the costmap used to
-CLEAR them: an empty beam is ray-traced as free) and publishes `/tron/scan_nav` for the costmaps,
-footprint padding 0.05, inflation 0.70 / scaling 3.0, DWA occdist 0.1, guard checks the footprint
-+ 0.04 m along the commanded arc (front and sides) and only blocks turning when the corners would
-touch. Bridge locks motion and the GUI cancels the goal when the robot moves > 0.4 m/s (remote or
-by itself). Each navigation session is recorded (rosbag, <= 500 MB) in
-`~/.local/state/tron-control/nav_recordings` on the Dell. No floor tape: 2D Pose Estimate with
-3 merged scans (④: 5 merged scans); the Kezdőpont button only fits where mapping started.
-Sim (lab V3, 8 cases incl. chair legs beside the path, chair / person stepping in, narrow gap):
-0 collisions, min gap real body - obstacle >= 0.10 m (see `run_sim_tests.sh`).
+Status 2026-12-15 evening, **TRON Control 1.6.2** (branch `tron-control-1.6.2`, tag `v1.6.2`,
+installed on the Dell as `~/.local/share/tron-control-1.6.2`):
+- Lab map **V3** (`lab_1215V3`) in `places/lab`; localization with 2D Pose Estimate: score ~0.78.
+- 1.6.2 live test 17:54–18:13: 0 collisions; goals of ~1.7 m and ~7 m reached, first goal drove
+  ~4.6 m before being replaced; 4 goals ABORTED in tight spots (stops instead of squeezing past);
+  ~46 guard stops. Details: `docs/NOTES_2026-12-15_lab.md` (evening), `docs/logs_2026-12-15/*tc162*`.
+- Main open problem: the lab is narrow and full of chairs → with the 1.6.2 safety gap the robot
+  often stops / gives up. See §7.
+
+### What each version changed (all on their own branches; `main` is untouched)
+| Version | Main changes |
+|---|---|
+| 1.5.9 | first real autonomous A→B (12:10), bridge localization gate fix |
+| 1.6.0 | per-goal fence (goal distance + 1.5 m, 3–8 m), DRIFT warning, ⑥ cleans leftovers on the robot, guard blind-zone memory after the 13:29 chair incident |
+| 1.6.1 | ⌂ Kezdőpont button, ④ keeps a good pose (`KEPT` instead of dropping on `AMBIGUOUS`), tracking jump 0.20 m, costmap transform tolerance 0.8 s, navigation no longer writes 8 GB `scans.pcd`, "Mi történik most?" live panel, clean close |
+| 1.6.2 | keep a gap: obstacle scan from 0.06 m (`/tron/scan_obs`), `tron_scan_memory` keeps obstacles in the 0.45 m blind zone (`/tron/scan_nav` → costmaps), footprint padding 0.05, inflation 0.70 / scaling 3.0, DWA occdist 0.1, guard checks footprint + 0.04 m along the commanded arc (front + sides) and blocks turning only if a corner would touch; FOREIGN MOTION lock (> 0.4 m/s without nav command → goal cancelled, motion locked, GUI bell); rosbag "black box" per nav session (`~/.local/state/tron-control/nav_recordings`, 100 MB × 5); no floor tape: 2D Pose Estimate merges 3 scans, ④ merges 5; Kezdőpont = mapping start only |
+
+1.6.2 sim (lab V3, 8 cases, `docs/sim_results_2026-12-15_tc162.jsonl`): 8/8 pass, 0 collisions,
+min gap real body ↔ obstacle 0.154 m (chair legs beside the path), sudden chair/person at 1 m →
+stops ~0.8 m before it (ABORTED by design), narrow gap → stops instead of squeezing.
 
 ## 2. Hardware and network
 | Machine | Role | Access |
 |---|---|---|
 | MSI (Windows 11) | development, GitHub (`gh` logged in as Morganaa-01) | repo clone `C:\Users\MSI\Pictures\Tron\repo` |
-| Dell (Ubuntu 20.04, ROS Noetic, user `dell`) | runs TRON Control, RViz, simulation | UTP cable from MSI: `ssh -b 169.254.254.253 dell@169.254.191.141` (MSI routes 169.254/16 via Tailscale, so `-b` is needed; scp: `-o BindAddress=169.254.254.253`) |
+| Dell (Ubuntu 20.04, ROS Noetic, user `dell`) | runs TRON Control, RViz, simulation | UTP cable from MSI, static link: **`ssh dell@192.168.77.1`** (key login; since 2026-12-15 evening). Older link-local route: `ssh -b 169.254.254.253 dell@169.254.191.141`. On the robot wifi the Dell is 10.192.1.214 |
 | TRON1 Jetson (user `guest`) | LiDAR, FAST-LIO, our navigation, bridge | from the Dell: `ssh -i ~/.ssh/tron_control_ed25519 guest@10.192.1.3` (key login) |
 | TRON1 motion host 10.192.1.2 | LimX controller; WebSocket `ws://10.192.1.2:5000` | used only by the bridge |
 
 - The robot is reachable only when the Dell is on the robot's wifi **TRON1_441-5G** (saved
   NetworkManager connection). On that wifi there is no internet. Normally the Dell is on Savonia-guest.
+- Read-only ROS from the Dell while the robot runs: `source /opt/ros/noetic/setup.bash;
+  export ROS_MASTER_URI=http://10.192.1.3:11311 ROS_IP=10.192.1.214` (rostopic echo, tf_echo).
+- GUI logs on the Dell: `~/.local/state/tron-control/` (`session_*`, `navigation_*`,
+  `nav_nav_*` = robot-side launch output, `nav_bridge_*` = every bridge decision).
 - Dell GUI from ssh: `DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority`. Headless tests: `xvfb-run`.
 - ROS master for the robot: `10.192.1.3:11311` (started by TRON Control). Sim master ports: 11313
   (sim tests), 11323 (Navigation tab sim mode).
@@ -49,6 +55,13 @@ Sim (lab V3, 8 cases incl. chair legs beside the path, chair / person stepping i
     between 0.15 and 0.3 rad/s (0.3 and 0.5 rad/s are tracked accurately, measured 2026-12-15).
   - After turning, the balance controller can lose its zero and the robot slowly rolls while
     commanded zero → sit down, zero calibration, stand up (bridge logs `DRIFT`, GUI shows it).
+    Note: driving with the remote while navigation runs ALSO triggers `DRIFT` and (1.6.2)
+    `FOREIGN MOTION`, because the bridge sees motion it did not command.
+  - Robot geometry (URDF `~/limx_ws/src/tron1-robot-description/pointfoot/WF_TRON1A/urdf/robot.urdf`
+    on the robot): wheels r 0.127 at y ±0.155, base box 0.27×0.26×0.19, knees reach y ±0.22 →
+    real half width ~0.20–0.22 m. Planning footprint ±0.32 × ±0.28 (+0.05 padding).
+  - Floor noise in the levelled scan (measured 2026-12-15, robot sitting): −0.02…+0.01 m.
+  - Glass walls / glass doors are invisible to the LiDAR → they must be in the keepout polygon.
 - Remote (LimX quick start): L1+R1 zero calibration (robot lifted), L1+○ prepare, L1+△ walk,
   L1+X squat, both sticks pressed = e-stop. R1+Right = remote-control mode (blue light).
   Avoid R1+Left (developer mode, no controller).
@@ -58,9 +71,11 @@ Sim (lab V3, 8 cases incl. chair legs beside the path, chair / person stepping i
 ## 3. Software architecture
 ```
 Livox /livox/lidar ─► FAST-LIO (laserMapping, odometry)
-                   └► tron_scan_odom.py ─► /tron/odom, /tron/scan (levelled, obstacles 0.12–1.40 m above floor)
+                   └► tron_scan_odom.py ─► /tron/odom, /tron/scan (levelled, 0.12–1.40 m, for localization)
+                                        └► /tron/scan_obs (0.06–1.40 m, obstacles)  [1.6.2]
+/tron/scan_obs ─► tron_scan_memory.py ─► /tron/scan_nav (+ remembered blind-zone points) ─► costmaps [1.6.2]
 /tron/scan + map  ─► tron_localizer.py ─► TF map→odom, /tron/loc_status (JSON), /tron/pose, /tron/loc_marker
-move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_guard.py ─► /cmd_vel
+move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_guard.py (reads /tron/scan_obs) ─► /cmd_vel
 /cmd_vel ─► bridge/tron_cmd_bridge.py (ros mode) ─► WebSocket request_twist to the motion host
 ```
 - **Localizer**: likelihood-field scan matching on the place's `map.yaml` (outline-only map: occupied
@@ -70,23 +85,29 @@ move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_gua
   refuses when several places look alike (`AMBIGUOUS`) **unless already localized** – then the
   current pose is kept (`KEPT: …`, `decide_global()`). Tracking accepts corrections up to
   `~max_jump` 0.20 m. min_score 0.55, track_score 0.50.
-- **Guard** (last safety layer): cuts forward motion when anything is in the front stop box
-  (front 0.32 m + 0.25 m + 0.5·v); remembers obstacles that vanish into the blind zone; needs 1 s
-  clear before moving again; no turning in place when something is inside the body's swept circle;
-  turns in place when the path is >60° off the heading.
+- **Guard** (last safety layer, 1.6.2): moves the footprint + `~margin` 0.04 m along the commanded
+  arc for 1.4 s (at least 0.3 m/s, the robot's real minimum) and cuts forward motion on any hit, plus
+  a front band up to 0.8 m; turning in place is blocked only when a corner would touch within 1 s;
+  remembers obstacles that vanish into the blind zone (30 s); needs 1 s clear before moving again;
+  turns in place when the path is >60° off the heading. Publishes `/tron/guard` (latched).
 - **Bridge**: 30 Hz, 0.3 s watchdog, clamps x ≤ 0.3 m/s, z ≤ 0.5 rad/s, y = 0, lifts small forward
   commands to 0.3 m/s; motion only in WALK, fresh status, localized; per-goal **fence** (radius =
   goal distance + 1.5 m, 3–8 m, re-centred on each new goal; once tripped motion is locked until
-  a new goal). Tests: `python3 bridge/test_bridge.py`.
+  a new goal); **FOREIGN MOTION** (1.6.2): odometry speed > 0.4 m/s for 0.5 s → zero, locked until
+  a new goal, the GUI cancels the goal. Tests: `python3 bridge/test_bridge.py`.
+- **Places** backups in `places/lab`: `*_V2` (lab_1215V2), `*_20261215` (lab_1215, solid furniture),
+  `*_20261214` (first map), current = V3. Only in Dell scratch copies (`~/tron_scratch/sim160*/`):
+  `nav_V3a`/`keepout_V3a` (V3 before the 16:12 keepout fix) and `nav_pre_clear_1552`. The V3 keepout
+  polygon is a **first estimate** (left edge moved 0.3 m at 16:12) – check it in RViz.
 - **Places** (`tron_nav/places/<name>/place.yaml`): map (localization), nav (planning, with
   keepout walls), keepout.yaml, start pose, fence. `lab` = real robot; `campus` = Gazebo map, sim only.
 
 ## 4. TRON Control versions and git
-- Repo: github.com/Morganaa-01/Tron-Control (public, so the instructor can see it).
+- Repo: https://github.com/Morganaa-01/Tron-Control (public, so the instructor can see it).
 - `main` = 1.5.7 era, untouched since. Version branches: `tron-control-1.5.8`, `-1.5.9`,
   `tron-control-1.6.0`, `tron-control-1.6.1`, **`tron-control-1.6.2` (current)**; tags v1.5.6–v1.6.2. `lab-tron1-nav` = lab navigation line,
   `campus-heart` = campus map work; keep them separate.
-- Dell installs side by side: `~/.local/share/tron-control-<ver>` with desktop icons. **Use 1.6.2.**
+- Dell installs side by side: `~/.local/share/tron-control-<ver>` (1.5.7 … 1.6.2) with desktop icons. **Use 1.6.2.**
   Source copy used for install: `~/tron_control_162_src` (`bash install.sh`; `TRON_NO_LAUNCH=1` over ssh).
 - Robot copies: `~/tron_ws/tron_nav` (ROS_PACKAGE_PATH=~/tron_ws), bridge `~/tron_bridge`. The
   Navigation tab button ① copies tron_nav + bridge from the Dell install to the robot and runs the
@@ -97,9 +118,13 @@ move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_gua
 1. Dell on wifi TRON1_441-5G. TRON Control 1.6.2. Robot standing anywhere free on the map, nobody within 2 m.
 2. Robot tab: ① Kapcsolat (and Óra szinkronizálása after any reboot), ② ROS központ, ③ LiDAR.
 3. Navigation tab: Helyszín = Labor; ① (only if code changed), ② Navigáció, ③ RViz,
-   2D Pose Estimate in RViz (⌂ Kezdőpont only at the mapping start; ④ only as a check). RViz marker: green "OK 0.xx" =
+   2D Pose Estimate in RViz: click where the robot stands, drag towards where it faces (±0.5 m,
+   ±20° is enough). ⌂ Kezdőpont only if the robot stands where mapping started; ④ only as a check.
+   Before localizing: robot STANDING (sitting → the scan sees only < 1 m → NO MATCH), people ≥ 2 m away. RViz marker: green "OK 0.xx" =
    localized, red "LOST" = do not send goals. "Mi történik most?" shows every stage live.
 4. Robot standing (WALK), remote in hand, ⑤ Mozgás engedélyezése, then 2D Nav Goal in RViz.
+   Put goals in the middle of free (white) space, ≥ 0.5 m from walls/chairs. Using the remote
+   during a goal cancels it (FOREIGN MOTION) – that is intended; send a new goal afterwards.
    Consecutive goals are allowed. ■ ÁLLJ cancels the goal and stops the bridge.
 5. End: ⑥ Navigáció leállítása (also cleans leftovers on the robot), then close the app
    (1.6.1: closing asks once and stops everything the app started; mapping must be saved first).
@@ -109,22 +134,31 @@ Then `map_from_pcd.py` → `make_nav_map.py` with a keepout polygon → `places/
 
 ## 6. Results and logs
 - 2026-12-14: first supervised pulses, FAST-LIO maps, tron_nav in sim (`docs/NOTES_2026-12-14_lab.md`).
-- 2026-12-15: first autonomous A→B, 4 consecutive goals, turn threshold measured, chair incident
-  (below), new lab map `lab_1215` (`docs/NOTES_2026-12-15_lab.md`, `docs/logs_2026-12-15/`).
-- Chair incident (13:29): a chair pushed in front entered the LiDAR blind zone, vanished, and the
-  old guard released → stop/go bursts into the chair. Fixed in tron_guard (blind-zone memory etc.);
-  sim now models the blind zone; sim: 0 collisions in all cases, but sudden obstacles → ABORTED.
+- 2026-12-15: whole day in `docs/NOTES_2026-12-15_lab.md` (timeline), logs in `docs/logs_2026-12-15/`
+  (`*tc161*` = 1.6.1 test 16:50–17:08, `*tc162*` = 1.6.2 test 17:54–18:13; bridge logs without
+  the per-message JSON/odometry lines), sim results `docs/sim_results_2026-12-15_tc158.jsonl` and
+  `docs/sim_results_2026-12-15_tc162.jsonl`.
+- Incidents: 13:29 chair pushed in front entered the blind zone (→ 1.6.0 guard memory);
+  ~17:01 the wheel touched a chair leg while slowly passing (→ 1.6.2 low obstacles + blind memory
+  for the costmap + bigger gap).
+- Rosbag recordings of each 1.6.2 navigation session stay on the Dell
+  (`~/.local/state/tron-control/nav_recordings`, never in git). 17:57 session ≈ 35 MB / 16 min.
 
-## 7. Next steps (in this order)
-1. **Live test of 1.6.1** in the lab: ① → ② → ⌂ Kezdőpont → ⑤ → goal (2.9, 0.7), then (5.0, 1.5)
-   (reachable corridor along the top wall, see `docs/NOTES_2026-12-15_lab.md`). Check the keepout
-   polygon in RViz (first estimate, left edge widened at 16:12).
-2. `map_from_pcd.py --outline` option (today the outline map was made by a small script: keep
-   occupied cells with a free 8-neighbour). Replay a recording to measure ④ distinctiveness on V3.
-3. Detour around sudden obstacles (now safe stop + ABORTED). Sim cases `chair_*`, `box_on_path`.
-4. Low obstacles: measure floor noise at 4–6 cm while balancing, then lower `min_h` 0.12 → 0.05–0.06.
-5. Live tests (each approved by Morgana): A→B→A, a tall box on the path, a person stepping in
-   slowly at ≥1.5 m. Only after 1–2 are done.
-6. Optional: OBS on the Dell needs internet + her sudo (`sudo apt install obs-studio`); the built-in
-   recorder (Ctrl+Alt+Shift+R, set to unlimited) works now.
-7. Campus: `campus` place exists (Gazebo map, sim only); real campus map and tests later.
+## 7. Open problems and next steps (priority order)
+1. **Narrow lab → frequent stops / ABORTED** with the 1.6.2 gap (live: 4 of 7 goals aborted, the
+   LiDAR saw unmapped objects 0.42–0.45 m from the robot, at x 4.6–5.3, y 1.4–1.6). Options: tidy the
+   area, demo goals only in the open part, a "tight mode" with a smaller margin only at ≤ 0.15 m/s
+   (the robot cannot go slower than 0.3 m/s, so this needs care), or a recovery that backs out.
+2. **④ (whole-map search) still weak in the cluttered lab** (AMBIGUOUS). Default is 2D Pose Estimate.
+   Idea: remember the last good pose on the Dell and offer it at the next start.
+3. **Campus Heart**: real map and tests pending (ceremony on 2026-12-15, robot could not go there).
+   `campus` place is a Gazebo map, sim only.
+4. **FOREIGN MOTION alarms 18:00:41 (1.02 m/s), 18:02:08 (0.78), 18:03:00 (0.70), 18:05:51 (0.60),
+   18:08:54 (0.78)** each followed by DRIFT, robot sat down/stood up after 18:03 and 18:06 – most
+   likely Morgana driving with the remote between goals; **not yet confirmed by her**. If not the
+   remote: zero calibration problem.
+5. Glass walls invisible to the LiDAR → keepout; check the V3 keepout polygon in RViz.
+6. Leftover FAST-LIO archives on the robot: `~/…/FAST_LIO/PCD/archived_scans_20261215_1523` (8.2 GB)
+   and `_1552` (1.0 GB) – delete only with Morgana's OK.
+7. GUI: show the guard state (why it stops) more clearly; `map_from_pcd.py --outline` option.
+8. Optional: OBS on the Dell needs internet + her sudo; the built-in recorder works.
