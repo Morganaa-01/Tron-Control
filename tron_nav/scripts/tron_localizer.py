@@ -184,6 +184,24 @@ def decide_global(places, current, localized, min_score, track_score, margin,
     return 'accept', bsc, bpose, 'localized by global search - CHECK in RViz that it is right'
 
 
+def merge_scans(scans, max_move=0.10, max_turn=math.radians(5)):
+    """Merge scans [(pts Nx2 body, odom pose of body), ...] into the frame of the LAST one.
+
+    The MID-360 scans a non-repeating pattern, so a few scans taken while the robot stands give a
+    much denser outline than one (1.6.2: more reliable 2D Pose Estimate and global search).
+    Scans taken more than max_move / max_turn away from the last one are skipped."""
+    last_pts, last_ob = scans[-1]
+    out = [last_pts]
+    inv_last = inverse(last_ob)
+    for pts, ob in scans[:-1]:
+        rel = compose(inv_last, ob)          # earlier body pose in the last body frame
+        if math.hypot(rel[0], rel[1]) > max_move or abs(rel[2]) > max_turn:
+            continue
+        c, s_ = math.cos(rel[2]), math.sin(rel[2])
+        out.append(np.c_[rel[0] + c * pts[:, 0] - s_ * pts[:, 1], rel[1] + s_ * pts[:, 0] + c * pts[:, 1]])
+    return np.vstack(out)
+
+
 def init_window(cov_xx, cov_yawyaw):
     """Search half-window (xy metres, yaw radians) for an initial pose, from its covariance.
 
@@ -224,6 +242,9 @@ class Localizer:
         self.scan = None
         self.pending_init = None
         self.pending_global = False
+        self.gather = []                   # scans collected for an init / global search (merged)
+        self.init_scans = int(rospy.get_param('~init_scans', 3))
+        self.global_scans = int(rospy.get_param('~global_scans', 5))
         self.last_track = 0.0
         self.tfb = tf2_ros.TransformBroadcaster()
         self.pub_status = rospy.Publisher('/tron/loc_status', String, queue_size=2, latch=True)
@@ -250,11 +271,13 @@ class Localizer:
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
         xy, ya = init_window(m.pose.covariance[0], m.pose.covariance[35])
         self.pending_init = (m.pose.pose.position.x, m.pose.pose.position.y, yaw, xy, ya)
+        self.gather = []
         rospy.loginfo('tron_localizer: initial guess %.2f %.2f %.0f deg (window +-%.2f m, +-%.0f deg)',
                       self.pending_init[0], self.pending_init[1], math.degrees(yaw), xy, math.degrees(ya))
 
     def on_global(self, _):
         self.pending_global = True
+        self.gather = []
 
     def odom_at(self, t):
         if not self.odoms:
@@ -278,12 +301,20 @@ class Localizer:
         ob = self.odom_at(m.header.stamp.to_sec())
         if ob is None:
             return
-        if self.pending_global:
-            self.pending_global = False
-            self.global_localize(pts, ob)
-        elif self.pending_init is not None:
-            guess, self.pending_init = self.pending_init, None
-            self.init_localize(pts, ob, guess)
+        if self.pending_global or self.pending_init is not None:
+            self.gather.append((pts, ob))
+            need = self.global_scans if self.pending_global else self.init_scans
+            if len(self.gather) < need:
+                return
+            merged, self.gather = merge_scans(self.gather), []
+            if len(merged) > 2 * self.max_beams:      # keep the search time like before (~2x points)
+                merged = merged[np.linspace(0, len(merged) - 1, 2 * self.max_beams).astype(int)]
+            if self.pending_global:
+                self.pending_global = False
+                self.global_localize(merged, ob)
+            else:
+                guess, self.pending_init = self.pending_init, None
+                self.init_localize(merged, ob, guess)
         elif self.localized and m.header.stamp.to_sec() - self.last_track > 0.5:
             self.last_track = m.header.stamp.to_sec()
             self.track(pts, ob)
@@ -314,7 +345,8 @@ class Localizer:
             with self.lock:
                 self.localized = False
                 self.score = sc
-            self.publish_status('NO MATCH near the 2D Pose Estimate (score %.2f). Try again, closer and with the right heading.' % sc)
+            where = 'the 2D Pose Estimate' if xy > 0.35 else 'the start pose'
+            self.publish_status('NO MATCH near %s (score %.2f). Try again, closer and with the right heading.' % (where, sc))
 
     def global_localize(self, pts, ob):
         t0 = time.time()
@@ -336,7 +368,7 @@ class Localizer:
                 pose, sc = self.map.search(pts, p, 0.15, 0.05, math.radians(3), math.radians(1))
                 pose, sc = self.refine(pts, pose)
                 places.append((sc, pose))
-            if len(places) >= 4:
+            if len(places) >= 6:
                 break
         places.sort(key=lambda c: -c[0])
         # The current estimate is always a candidate: refined on the same scan, it shows whether the

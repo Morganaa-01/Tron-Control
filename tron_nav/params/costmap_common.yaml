@@ -1,13 +1,15 @@
-# TRON1 wheel-foot, conservative box around the robot (body = LiDAR position, yaw-only frame)
+# TRON1 wheel-foot, conservative box around the robot (body = LiDAR position, yaw-only frame).
+# The real body (URDF WF_TRON1A: wheels at y +-0.155, r 0.127, knee +-0.22) is ~0.06-0.08 m smaller
+# on the sides; the padding adds 0.05 m more -> >= 0.10 m gap to the real wheels and body.
 footprint: [[0.32, 0.28], [0.32, -0.28], [-0.32, -0.28], [-0.32, 0.28]]
-footprint_padding: 0.03
+footprint_padding: 0.05
 obstacle_layer:
   enabled: true
   observation_sources: scan
   scan:
     sensor_frame: body
     data_type: LaserScan
-    topic: /tron/scan
+    topic: /tron/scan_nav     # obstacles from 0.06 m (chair legs) + remembered blind-zone points (1.6.2)
     marking: true
     clearing: true
     inf_is_valid: true
@@ -15,5 +17,5 @@ obstacle_layer:
     raytrace_range: 3.5
 inflation_layer:
   enabled: true
-  inflation_radius: 0.55
-  cost_scaling_factor: 6.0
+  inflation_radius: 0.70        # cost falls off slowly: the planners prefer a path with a gap
+  cost_scaling_factor: 3.0

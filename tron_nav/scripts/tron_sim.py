@@ -6,9 +6,11 @@ It replaces the robot + LiDAR + tron_scan_odom:
   real robot: --min-x start threshold, clamps, 0.3 s watchdog. A first-order lag models inertia.
 * publishes odom -> body TF, /tron/odom and a ray-cast /tron/scan from the map walls + boxes.
 * boxes: param ~boxes [[x, y, size], ...]. RViz "Publish Point" (/clicked_point) drops a
-  0.4 m box where you click. /tron_sim/clear_boxes (std_msgs/Empty) removes them.
+  0.4 m box where you click; /tron_sim/add_box uses point.z as the size if > 0 (0.03 = chair leg).
+  /tron_sim/clear_boxes (std_msgs/Empty) removes them.
 * /tron_sim/truth (PoseStamped, map frame), /tron_sim/boxes (MarkerArray),
-  /tron_sim/events (String: COLLISION ...).
+  /tron_sim/events (String: COLLISION ..., MINCLEAR <m>: smallest gap so far between the
+  real body (~body~ half sizes, URDF + LiDAR offset reserve) and any wall or box).
 
 The odom frame starts at the robot's start pose, like FAST-LIO, so the localizer must find
 map -> odom itself (from /initialpose), exactly as on the robot.
@@ -55,7 +57,10 @@ class Sim:
         self.beams = int(rospy.get_param('~beams', 720))
         self.range_min = rospy.get_param('~range_min', 0.45)   # like the real LiDAR: nothing closer is reported
         self.noise = rospy.get_param('~noise', 0.01)
-        self.footprint = (0.32, 0.28)
+        self.footprint = (0.32, 0.28)        # collision box = the planning footprint (stricter than the body)
+        self.body = tuple(rospy.get_param('~body', [0.25, 0.22]))   # real body half sizes for MINCLEAR
+        self.min_clear = float('inf')
+        self.last_clear_pub = -1e9
         self.cmd = (0.0, 0.0)
         self.cmd_time = -1e9
         self.vel = (0.0, 0.0)
@@ -64,12 +69,13 @@ class Sim:
         self.tfb = tf2_ros.TransformBroadcaster()
         self.pub_odom = rospy.Publisher('/tron/odom', Odometry, queue_size=10)
         self.pub_scan = rospy.Publisher('/tron/scan', LaserScan, queue_size=2)
+        self.pub_scan_obs = rospy.Publisher('/tron/scan_obs', LaserScan, queue_size=2)   # same scan (1.6.2)
         self.pub_truth = rospy.Publisher('/tron_sim/truth', PoseStamped, queue_size=5)
         self.pub_boxes = rospy.Publisher('/tron_sim/boxes', MarkerArray, queue_size=1, latch=True)
         self.pub_ev = rospy.Publisher('/tron_sim/events', String, queue_size=10)
         rospy.Subscriber('/cmd_vel', Twist, self.on_cmd, queue_size=1)
         rospy.Subscriber('/clicked_point', PointStamped, self.on_click, queue_size=5)
-        rospy.Subscriber('/tron_sim/add_box', PointStamped, self.on_click, queue_size=5)
+        rospy.Subscriber('/tron_sim/add_box', PointStamped, self.on_add_box, queue_size=20)
         rospy.Subscriber('/tron_sim/clear_boxes', Empty, self.on_clear, queue_size=1)
         self.publish_boxes()
         rospy.Timer(rospy.Duration(0.02), self.step)
@@ -92,6 +98,31 @@ class Sim:
         self.pub_ev.publish(String('BOX %.2f %.2f' % (m.point.x, m.point.y)))
         self.publish_boxes()
 
+    def on_add_box(self, m):
+        size = m.point.z if m.point.z > 0 else 0.4
+        with self.lock:
+            self.boxes.append((m.point.x, m.point.y, size))
+            self.rebuild()
+        self.pub_ev.publish(String('BOX %.2f %.2f %.2f' % (m.point.x, m.point.y, size)))
+        self.publish_boxes()
+
+    def clearance(self, pose):
+        """Gap between the real body box and the nearest occupied cell (cell half size subtracted)."""
+        bx, by = self.body
+        x, y, th = pose
+        r = int(1.0 / self.res)
+        cx, cy = int((x - self.ox) / self.res), int((y - self.oy) / self.res)
+        y0, y1, x0, x1 = max(0, cy - r), min(self.h, cy + r + 1), max(0, cx - r), min(self.w, cx + r + 1)
+        iy, ix = np.nonzero(self.grid[y0:y1, x0:x1])
+        if not len(ix):
+            return 1.0
+        px = self.ox + (ix + x0 + 0.5) * self.res - x
+        py = self.oy + (iy + y0 + 0.5) * self.res - y
+        c, s = math.cos(th), math.sin(th)
+        lx, ly = c * px + s * py, -s * px + c * py
+        d = np.hypot(np.maximum(np.abs(lx) - bx, 0.0), np.maximum(np.abs(ly) - by, 0.0)) - self.res / 2
+        return float(max(0.0, d.min()))
+
     def on_clear(self, _):
         with self.lock:
             self.boxes = []
@@ -109,7 +140,7 @@ class Sim:
             mk.ns, mk.id, mk.type = 'boxes', i, Marker.CUBE
             mk.pose.position.x, mk.pose.position.y, mk.pose.position.z = x, y, 0.25
             mk.pose.orientation.w = 1.0
-            mk.scale.x = mk.scale.y = s
+            mk.scale.x = mk.scale.y = max(s, 0.05)
             mk.scale.z = 0.5
             mk.color.r, mk.color.g, mk.color.b, mk.color.a = 0.9, 0.5, 0.1, 0.9
             arr.markers.append(mk)
@@ -160,6 +191,13 @@ class Sim:
             self.truth = nxt
         self.vel = (vx, wz)
         now = rospy.Time.now()
+        with self.lock:
+            gap = self.clearance(self.truth)
+        if gap < self.min_clear:
+            self.min_clear = gap
+        if now.to_sec() - self.last_clear_pub > 0.5:
+            self.last_clear_pub = now.to_sec()
+            self.pub_ev.publish(String('MINCLEAR %.3f' % self.min_clear))
         ob = compose(inverse(self.odom_origin), self.truth)
         ts = TransformStamped()
         ts.header.stamp = now
@@ -206,6 +244,7 @@ class Sim:
         s.scan_time, s.range_min, s.range_max = 0.1, self.range_min, 8.0
         s.ranges = r.astype(np.float32).tolist()
         self.pub_scan.publish(s)
+        self.pub_scan_obs.publish(s)
 
 
 if __name__ == '__main__':

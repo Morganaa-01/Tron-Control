@@ -52,7 +52,7 @@ DWAPlannerROS:
   controller_frequency: 10.0
   path_distance_bias: 32.0
   goal_distance_bias: 20.0
-  occdist_scale: 0.05
+  occdist_scale: 0.1           # 1.6.2: prefer arcs that keep away from obstacles (was 0.05; 0.2 stalled near goals by walls)
   forward_point_distance: 0.3
   stop_time_buffer: 0.5
   scaling_speed: 0.25

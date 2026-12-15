@@ -1,7 +1,7 @@
-TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.6.1)
+TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.6.2)
 =====================================================================
 
-Kell hozzá: Dell laptop TRON Control 1.6.1-gyel, a robot, a távirányító, egy segítő.
+Kell hozzá: Dell laptop TRON Control 1.6.2-vel, a robot, a távirányító, egy segítő.
 A Dell a robot Wi-Fi-jén (TRON1_..._5G). Claude nem kell hozzá.
 
 GOMBOK SZÍNE: sárga = folyamatban, zöld = kész / fut, piros = hiba (ilyenkor nézd
@@ -11,6 +11,13 @@ GOMBOK SZÍNE: sárga = folyamatban, zöld = kész / fut, piros = hiba (ilyenkor
   (odometria: FAST-LIO, lokalizáció: likelihood-field illesztés, útvonal: GlobalPlanner, haladás: DWA,
   akadályfigyelő: tron_guard, mozgás-híd: WebSocket). „Részletes napló” = minden változás a naplóba.
 KILÉPÉS: az ablak bezárásakor egy kérdés, utána a program mindent leállít, amit ő indított.
+TÁVOLSÁG (1.6.2): a robot ~10 cm-nél közelebb nem megy semmihez (kerék és test sem). Széklábakat
+  6 cm magasságtól lát, és a LiDAR 45 cm-es vakfoltjába került tárgyakat 30 s-ig megjegyzi.
+  Szűk helyen inkább megáll / másik utat keres, mint hogy bepréselje magát.
+RÖGZÍTÉS (1.6.2): minden navigáció alatt fekete doboz készül a Dellen
+  (~/.local/state/tron-control/nav_recordings, legfeljebb 500 MB), hibakereséshez.
+TÁVIRÁNYÍTÓ: ha a robot gyorsabban mozog, mint a navigáció valaha küld (>0,4 m/s, pl. a
+  távirányítóval vezeted), a program törli a célt és lezárja a mozgást. Új céllal folytatható.
 
 BIZTONSÁG — mindig így
   • A távirányító végig egy ember kezében van. VÉSZFÉK: a két kar benyomása.
@@ -19,13 +26,14 @@ BIZTONSÁG — mindig így
   • A piros ■ ÁLLJ gomb törli a célt és letiltja a mozgást (a híd nullát küld).
   • Végig bekapcsolt védelmek: max 0,3 m/s; kerítés: minden új célnál a robot helyétől
     számítva (cél távolsága + 1,5 m, legfeljebb 8 m) — egymás után több cél is kiadható;
-    csak WALK módban és csak lokalizálva mozog; akadályfigyelő (megáll a tárgy előtt);
+    csak WALK módban és csak lokalizálva mozog; akadályfigyelő (megáll ~0,8 m-en belüli tárgy
+    előtt, és nem fordul rá a mellette lévő tárgyra);
     virtuális falak (a tervező nem tervez rajtuk át); 0,3 s-os időkorlát (ha a kapcsolat
     megszakad, a robot megáll).
   • Az első bemutató előtt próbáld végig ugyanitt, kis távolsággal (1–2 m).
 
 0. FELKÉSZÜLÉS (egyszer, előző nap)
-  a) Dell: TRON Control 1.6.1 telepítése:  cd <repo mappa> && bash install.sh
+  a) Dell: TRON Control 1.6.2 telepítése:  cd <repo mappa> && bash install.sh
   b) TRON Control → Robot fül → ⚿ SSH beállítása (ha még nem volt), ① Kapcsolat ellenőrzése.
   c) Navigáció fül → ① Navigáció frissítése a roboton.
      A naplóban: „Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED”.
@@ -34,8 +42,8 @@ BIZTONSÁG — mindig így
      Végén ⑥ Navigáció leállítása.
 
 1. INDÍTÁS A HELYSZÍNEN
-  1. Robot bekapcsolása, a robotot állítsd a padlón ragasztószalaggal jelölt KEZDŐPONTRA,
-     a térképezés kezdőirányába nézve (Labor: a lab_1215V3 térképezés kezdőpontja).
+  1. Robot bekapcsolása, a robotot állítsd egy szabad helyre a térképen belül (bárhova,
+     nem kell jelölés). Jegyezd meg, merre néz. Körülötte kb. 2 m-en belül ne álljon senki.
   2. TRON Control → Robot fül:
        ① Kapcsolat ellenőrzése (zöld)  →  Óra szinkronizálása, ha kéri
        ② ROS központ indítása         →  ③ LiDAR indítása (zöld)
@@ -46,12 +54,13 @@ BIZTONSÁG — mindig így
        ③ RViz megnyitása
 
 2. A PONT = HOL ÁLL A ROBOT (lokalizáció)
-  4. Navigáció fül: ⌂ Kezdőpont gomb. A robot a szalagon áll → a program oda teszi
-     a térképen (±0,3 m, ±15° finomítás), a gomb mellett megjelenik a pontszám.
-     Ha nem a szalagon áll: RViz „2D Pose Estimate” → kattints oda, ahol a robot áll,
-     és húzd a nyilat abba az irányba, amerre néz.
-     A ④ Automatikus helymeghatározást a zsúfolt laborban NE használd az elején
-     (több hely is hasonló); ha a robot már lokalizált, a ④ a jó helyzetet megtartja.
+  4. RViz „2D Pose Estimate” → kattints oda, ahol a robot áll, és húzd a nyilat abba az
+     irányba, amerre néz (elég kb. 0,5 m-re és 20°-ra pontosan). A program a környéken
+     több LiDAR-képpel megkeresi a pontos helyet.
+     ⌂ Kezdőpont gomb: csak ha a robot pontosan ott áll, ahol a térképezés indult.
+     ④ Automatikus helymeghatározás: az egész térképen keres. Zsúfolt helyen gyakran
+     „több hasonló hely” – ilyenkor 2D Pose Estimate kell. Ha a robot már lokalizált,
+     a ④ a jó helyzetet megtartja.
   5. Ellenőrzés: a Navigáció fülön „Helyzet: lokalizálva (0.6–0.8)”, és RViz-ben a piros
      akadálypontok a térkép falaira esnek. Ha nem: ismételd a 4. lépést pontosabban.
 
@@ -84,10 +93,13 @@ HIBAELHÁRÍTÁS
     így kalibrálni.
   • „Nem fut a LiDAR a roboton”: Robot fül ② és ③, várj a zöld állapotra.
   • „A térképezés (FAST-LIO) fut”: Robot fül ⑥ Leállítás és mentés, majd újra ②.
-  • „nincs lokalizálva”: ⌂ Kezdőpont (robot a szalagon), vagy 2D Pose Estimate pontosabban
-    (a nyíl a robot orrának irányába).
+  • „nincs lokalizálva” / „NO MATCH”: 2D Pose Estimate pontosabban (a nyíl a robot orrának
+    irányába); álljon mindenki 2 m-nél távolabb; a robot álljon (ne üljön), különben a LiDAR
+    csak a padlót / a saját lábát látja.
   • Cél: ABORTED „no valid plan”: a cél vagy a robot túl közel van egy akadályhoz / virtuális
-    falhoz (a robotnak ~0,31 m szabad hely kell körben). Adj célt a nyitott sávba.
+    falhoz (a robotnak ~0,33 m szabad hely kell körben). Adj célt a nyitott sávba.
+  • A robot megáll egy szék / ember előtt és nem indul: 1 m-en belül tárgyat lát, vagy a
+    vakfoltjában emlékszik egyre (legfeljebb 30 s). Ha nincs út mellette, nem préseli át magát.
   • A robot nem indul el, de a cél ACTIVE: lokalizált? WALK módban van? ⑤ engedélyezve?
     Az akadályfigyelő („Akadályfigyelő: STOP …”) épp tárgyat lát előtte?
   • Cél: ABORTED: a cél falon / virtuális falon túl van, vagy nincs szabad út.

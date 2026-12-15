@@ -14,7 +14,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-APP_VERSION = '1.6.1'
+APP_VERSION = '1.6.2'
 RELEASE_DATE = '2026-12-15'
 CLOCK_LIMIT = 5.0      # seconds; FAST-LIO and the raw recorder refuse larger offsets
 STILL_SECONDS = 5      # robot stands still at the start point before FAST-LIO starts
@@ -1677,7 +1677,7 @@ class App:
         self.task(work)
 if __name__ == '__main__':
     import tkinter.simpledialog
-    root = tk.Tk(className='TronControl161')
+    root = tk.Tk(className='TronControl162')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
     if icon_path.is_file():
         icon = tk.PhotoImage(master=root, file=str(icon_path))

@@ -4,7 +4,7 @@ description: Savonia robotics lab, lab_1215V3 (re-mapped 2026-12-15 15:57, 99 s,
 map: map.yaml          # localization map (outline: occupied cells next to free floor)
 nav_map: nav.yaml      # planning map (solid V3 map_solid.yaml, free floor closed + virtual walls from keepout.yaml)
 keepout: keepout.yaml
-start: [0.0, 0.0, 0.0] # x, y (m), heading (deg): where the lab_1215V3 mapping run started (tape mark)
+start: [0.0, 0.0, 0.0] # x, y (m), heading (deg): where the lab_1215V3 mapping run started
 fence: 3.0             # m, bridge geofence from where motion was enabled
 real_robot: true       # map comes from the real robot's LiDAR -> usable for real A->B
 # Earlier maps kept next to it: *_V2.* (lab_1215V2), *_20261215.* (lab_1215), *_20261214.*

@@ -32,7 +32,7 @@ Visualization Manager:
     - Class: rviz/LaserScan
       Name: Obstacle scan
       Enabled: true
-      Topic: /tron/scan
+      Topic: /tron/scan_nav
       Size (m): 0.05
       Style: Flat Squares
       Color Transformer: FlatColor

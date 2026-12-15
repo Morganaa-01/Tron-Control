@@ -39,7 +39,7 @@ TEXTS_EN = {
     'Valódi robot: előtte a Robot fülön ② ROS központ és ③ LiDAR. A robot ettől még nem mozdul.': 'Real robot: first start ② ROS master and ③ LiDAR on the Robot tab. The robot does not move yet.',
     '③  RViz megnyitása': '③  Open RViz',
     '2D Pose Estimate = A pont (ahol a robot áll), 2D Nav Goal = B pont.': '2D Pose Estimate = point A (where the robot stands), 2D Nav Goal = point B.',
-    '⌂  Kezdőpont (A pont = a szalag)': '⌂  Start point (A = the tape mark)',
+    '⌂  Kezdőpont (ahol a térképezés indult)': '⌂  Start point (where mapping started)',
     'Mi történik most?': 'What is happening now?', 'Részletes napló': 'Detailed log',
     'Odometria': 'Odometry', 'Akadály-scan': 'Obstacle scan', 'Lokalizáció': 'Localization',
     'Útvonaltervezés': 'Path planning', 'Haladás': 'Driving', 'Mozgás-híd': 'Motion bridge',
@@ -50,7 +50,7 @@ TEXTS_EN = {
     'követés': 'tracking', 'nincs cél': 'no goal', 'út %.1f m': 'path %.1f m', 'nincs útvonal': 'no path',
     'áll': 'standing', 'hátralévő %.1f m': 'remaining %.1f m', 'szabad': 'clear', 'vár': 'waiting',
     'engedélyezve, csak WALK + lokalizálva, 0,3 s watchdog': 'enabled, only WALK + localized, 0.3 s watchdog',
-    'A robot a padlón jelölt kezdőponton áll, a térképezés kezdőirányába nézve. A gomb oda teszi a robotot a térképen (±0,3 m, ±15° finomítás).': 'The robot stands on the start mark on the floor, facing the mapping start direction. The button puts the robot there on the map (±0.3 m, ±15° refinement).',
+    'Csak ha a robot ott áll, ahol a térképezés indult, annak irányába nézve (±0,3 m, ±15° finomítás). Máshol: RViz 2D Pose Estimate.': 'Only if the robot stands where mapping started, facing that way (±0.3 m, ±15° refinement). Elsewhere: RViz 2D Pose Estimate.',
     'Ennek a helyszínnek nincs kezdőpontja (place.yaml: start).': 'This place has no start point (place.yaml: start).',
     'kezdőpont elküldve, illesztés…': 'start pose sent, matching…',
     'Kezdőpont: ': 'Start point: ',
@@ -99,6 +99,9 @@ TEXTS_EN = {
     'kerítés – lezárva': 'fence – locked',
     'A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.': 'The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.',
     'gurul – kalibráld': 'rolling – recalibrate',
+    'Rögzítés (rosbag, max 500 MB): ': 'Recording (rosbag, max 500 MB): ',
+    'A robot gyorsabban mozog, mint amit a navigáció küld (távirányító vagy saját mozgás): cél törölve, mozgás lezárva. Új céllal folytatható.': 'The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.',
+    'idegen mozgás – lezárva': 'foreign motion – locked',
     'kerítés: célonként, cél + 1,5 m, max 8 m': 'fence: per goal, goal + 1.5 m, max 8 m', 'Akadályfigyelő: ': 'Obstacle guard: ',
     '① Frissítés': '① Update', '② Navigáció': '② Navigation', '③ RViz': '③ RViz', '④ Helymeghatározás': '④ Localization',
     '⑤ Mozgás': '⑤ Motion', '⑥ Leállítás': '⑥ Stop', '⌂ Kezdőpont': '⌂ Start point',
@@ -224,6 +227,19 @@ def live_lines(live, loc, motion, t=lambda s: s):
     return res
 
 
+RECORD_TOPICS = ('/tron/scan', '/tron/scan_obs', '/tron/scan_nav', '/cmd_vel', '/cmd_vel_nav', '/tron/guard',
+                 '/tron/loc_status', '/tron/odom', '/tf', '/tf_static', '/move_base/status',
+                 '/move_base/current_goal', '/move_base/GlobalPlanner/plan', '/tron_sim/events')
+RECORD_SPLIT_MB = 100      # rosbag splits; only the newest RECORD_SPLITS are kept -> <= 500 MB per session
+RECORD_SPLITS = 5
+
+
+def record_command(master, own_ip, prefix):
+    """Short black-box recording of a navigation session on this computer (not in the repo)."""
+    return (ros_env(master, own_ip) + 'exec rosbag record --lz4 --split --size=%d --max-splits=%d -o %s %s'
+            % (RECORD_SPLIT_MB, RECORD_SPLITS, shlex.quote(str(prefix)), ' '.join(RECORD_TOPICS)))
+
+
 def ros_env(master, own_ip):
     return ('source /opt/ros/noetic/setup.bash && export ROS_PACKAGE_PATH=' + shlex.quote(str(NAV_DIR)) +
             '${ROS_PACKAGE_PATH:+:$ROS_PACKAGE_PATH} ROS_MASTER_URI=' + shlex.quote(master) +
@@ -325,7 +341,7 @@ class NavPanel:
             ('①  Navigáció frissítése a roboton', 'A Dellen lévő navigációs kódot és hidat felmásolja a robotra, és lefuttatja a híd tesztjeit.', self.deploy),
             ('②  Navigáció indítása', 'Valódi robot: előtte a Robot fülön ② ROS központ és ③ LiDAR. A robot ettől még nem mozdul.', self.start_nav),
             ('③  RViz megnyitása', '2D Pose Estimate = A pont (ahol a robot áll), 2D Nav Goal = B pont.', self.open_rviz),
-            ('⌂  Kezdőpont (A pont = a szalag)', 'A robot a padlón jelölt kezdőponton áll, a térképezés kezdőirányába nézve. A gomb oda teszi a robotot a térképen (±0,3 m, ±15° finomítás).', self.start_pose),
+            ('⌂  Kezdőpont (ahol a térképezés indult)', 'Csak ha a robot ott áll, ahol a térképezés indult, annak irányába nézve (±0,3 m, ±15° finomítás). Máshol: RViz 2D Pose Estimate.', self.start_pose),
             ('④  Automatikus helymeghatározás', 'Ha nem akarsz A pontot kattintani: a robot az egész térképen megkeresi magát. RViz-ben ellenőrizd!', self.global_localize),
             ('⑤  Mozgás engedélyezése', 'Csak valódi robotnál. Elindítja a biztonságos hidat: max 0,3 m/s, kerítés, csak WALK módban és lokalizálva.', self.enable_motion),
             ('⑥  Navigáció leállítása', 'Leállítja a hidat és a navigációt (a LiDAR fut tovább).', self.stop_nav),
@@ -551,6 +567,22 @@ class NavPanel:
                              stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.procs['status'] = p
         threading.Thread(target=self.read_status, args=(p,), daemon=True).start()
+        self.start_recording(master, own_ip)
+
+    def start_recording(self, master, own_ip):
+        if self.alive('rec'):
+            return
+        folder = self.app.log_dir / 'nav_recordings'
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            prefix = folder / time.strftime('nav_%Y%m%d_%H%M%S')
+            self.procs['rec'] = subprocess.Popen(['bash', '-lc', record_command(master, own_ip, prefix)],
+                                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                                 stderr=subprocess.DEVNULL)
+            self.tty['rec'] = False
+            self.log(self.t('Rögzítés (rosbag, max 500 MB): ') + str(folder))
+        except OSError as ex:
+            self.log('HIBA – rosbag: ' + str(ex))
 
     def read_status(self, p):
         for line in p.stdout:
@@ -716,6 +748,15 @@ class NavPanel:
             if 'FENCE' in line:
                 self.log('HIBA – ' + self.t('kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.'))
                 self.set_step('motion', '! ' + self.t('kerítés – lezárva'), log=False)
+            elif 'FOREIGN MOTION' in line:
+                # Faster than navigation ever drives: the remote (or the robot itself) moves it.
+                self.send('cancel')
+                self.log('HIBA – ' + self.t('A robot gyorsabban mozog, mint amit a navigáció küld (távirányító vagy saját mozgás): cél törölve, mozgás lezárva. Új céllal folytatható.'))
+                self.set_step('motion', '! ' + self.t('idegen mozgás – lezárva'), log=False)
+                try:
+                    self.app.root.bell()
+                except Exception:
+                    pass
             elif 'DRIFT' in line:
                 self.log('HIBA – ' + self.t('A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.'))
                 self.set_step('motion', '! ' + self.t('gurul – kalibráld'), log=False)
@@ -738,6 +779,7 @@ class NavPanel:
             self.send('cancel')
             self.interrupt('bridge', wait=5)
             self.interrupt('nav', wait=20)
+            self.interrupt('rec', wait=5)
             self.cleanup_robot()
             p = self.procs.get('status')
             if p and p.poll() is None:
@@ -765,7 +807,7 @@ class NavPanel:
         return self.alive('nav') or self.alive('bridge')
 
     def anything_running(self):
-        return any(self.alive(k) for k in ('nav', 'bridge', 'status', 'rviz'))
+        return any(self.alive(k) for k in ('nav', 'bridge', 'status', 'rviz', 'rec'))
 
     def shutdown(self):
         """Blocking (call from a worker thread): stop everything this tab started, safest first:
@@ -776,6 +818,7 @@ class NavPanel:
             self.interrupt('bridge', wait=5)
             self.interrupt('nav', wait=20)
             self.cleanup_robot()
+        self.interrupt('rec', wait=5)
         for key in ('status', 'rviz'):
             p = self.procs.get(key)
             if p and p.poll() is None:

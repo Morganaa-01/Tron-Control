@@ -7,6 +7,8 @@
     <rosparam file="$(find tron_nav)/params/planners.yaml" command="load"/>
     <remap from="cmd_vel" to="/cmd_vel_nav"/>
   </node>
-  <!-- last safety layer: cuts forward motion when something is right in front -->
+  <!-- obstacle scan + memory of the LiDAR blind zone -> /tron/scan_nav (the costmaps use it) -->
+  <node pkg="tron_nav" type="tron_scan_memory.py" name="tron_scan_memory" output="screen"/>
+  <!-- last safety layer: cuts forward motion / turning when the footprint + 5 cm would touch something -->
   <node pkg="tron_nav" type="tron_guard.py" name="tron_guard" output="screen"/>
 </launch>

@@ -1,35 +1,47 @@
 #!/bin/bash
 # Automatic home tests: each case starts tron_sim.launch on its own ROS master (:11313),
 # runs sim_scenario.py, and collects a JSON line per case into sim_results.jsonl.
-# usage: bash run_sim_tests.sh [OUT_DIR]
+# usage: [CASES="name1 name2"] [PLACE=lab] bash run_sim_tests.sh [OUT_DIR]
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 source /opt/ros/noetic/setup.bash
-export ROS_PACKAGE_PATH=$(dirname "$HERE"):$ROS_PACKAGE_PATH
+# The package folder itself (its parent may hold another package.xml that hides it).
+export ROS_PACKAGE_PATH=$HERE:$ROS_PACKAGE_PATH
+chmod +x "$HERE"/scripts/*.py "$HERE"/tools/*.py 2>/dev/null   # git on Windows loses the x bit
 export ROS_MASTER_URI=http://localhost:11313
 export ROS_HOSTNAME=localhost
 OUT=${1:-$HOME/tron_nav_sim/$(date +%Y%m%d_%H%M%S)}
 mkdir -p "$OUT"
 : > "$OUT/sim_results.jsonl"
 
-run_case() {   # name, start x y yaw, goal x y, [box x y delay]
-  local name=$1; shift
+run_case() {   # name, start x y yaw, goal x y, [extra sim_scenario.py args...]
+  local name=$1 sx=$2 sy=$3 syaw=$4 gx=$5 gy=$6; shift 6
+  if [ -n "$CASES" ] && [[ " $CASES " != *" $name "* ]]; then return; fi   # CASES="a b": run only these
   roscore -p 11313 > "$OUT/$name.core.log" 2>&1 & local core=$!
   sleep 3
-  roslaunch tron_nav tron_sim.launch start:="[$1, $2, $3]" > "$OUT/$name.launch.log" 2>&1 & local l=$!
+  roslaunch tron_nav tron_sim.launch place:=${PLACE:-lab} start:="[$sx, $sy, $syaw]" > "$OUT/$name.launch.log" 2>&1 & local l=$!
   sleep 6
-  local box=""
-  [ -n "$6" ] && box="--box $6 $7 $8"
-  [ "$6" = "ahead" ] && box="--box-ahead $7 $8"
-  python3 "$HERE/tools/sim_scenario.py" --name "$name" --start $1 $2 $3 --goal $4 $5 $box --timeout 150 \
+  python3 "$HERE/tools/sim_scenario.py" --name "$name" --start $sx $sy $syaw --goal $gx $gy --timeout 150 "$@" \
       | tail -1 | tee -a "$OUT/sim_results.jsonl"
   kill -INT $l; sleep 3; kill $core; sleep 2
 }
 
-run_case straight_4m     0.1 0.2 0   4.0 0.6
-run_case box_on_path     0.1 0.2 0   4.0 0.6   2.0 0.5 4
-run_case chair_pushed_in 0.1 0.2 0   4.0 0.6   ahead 0.95 3
-run_case chair_close     0.1 0.2 0   4.0 0.6   ahead 0.75 3
-run_case long_7m         0.1 0.2 0   7.5 0.8
-run_case turn_back       4.0 0.6 0   0.5 0.3
-run_case goal_in_keepout 0.1 0.2 0   -4.0 -2.0
+# Lab (lab_1215V3, start = map origin). Free: start area, corridor along the top wall (y 0.2..0.8)
+# to x 5.5, then the open area up-right. Pass = no collision, >= 0.10 m gap between the real body
+# and anything, and SUCCEEDED (--may-stop: stopping in front of the obstacle is the right answer).
+run_case straight_3m        0.0 0.0 0     2.9 0.6
+run_case long_to_open_area  0.0 0.0 0     5.5 2.0
+run_case chair_beside_path  0.0 0.0 0     2.9 0.6   --chair 1.5 -0.15 0
+run_case chair_steps_in     0.0 0.0 0     2.9 0.6   --chair-ahead 1.0 3 --may-stop
+run_case person_steps_in    0.0 0.0 0     2.9 0.6   --box-ahead 1.0 3 --box-size 0.35 --may-stop
+run_case narrow_gap         0.0 0.0 0     2.9 0.6   --box 1.6 0.15 0 --may-stop
+run_case turn_back          2.9 0.6 180   0.3 0.0
+run_case goal_in_keepout    0.0 0.0 0     -4.0 -2.0 --may-stop
 echo "results: $OUT/sim_results.jsonl"
+python3 - "$OUT/sim_results.jsonl" <<'PY'
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+for r in rows:
+    print('%-20s %-10s pass=%-5s clear=%s coll=%d t=%s' % (r['name'], r.get('result'), r.get('pass'),
+          r.get('min_clearance_m'), len(r.get('collisions', [])), r.get('time_s')))
+print('PASSED %d / %d' % (sum(1 for r in rows if r.get('pass')), len(rows)))
+PY

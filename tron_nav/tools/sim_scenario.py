@@ -5,8 +5,13 @@ usage: sim_scenario.py --start X Y YAW_DEG --goal X Y [--box X Y DELAY_S] [--tim
 
 1. sends a slightly wrong /initialpose (+0.15 m, +0.10 m, +5 deg) like a human click,
 2. waits for the localizer and checks its pose against the simulator truth,
-3. sends the goal to move_base; optionally drops a box on the way after DELAY_S,
-4. prints a JSON report (result, time, path length, collisions, localization error).
+3. sends the goal to move_base; optionally drops a box / a chair (4 legs, 3 cm) / a person on
+   the way after DELAY_S,
+4. prints a JSON report (result, time, path length, collisions, localization error,
+   min_clearance_m = smallest gap between the real body and any obstacle, 1.6.2).
+
+Pass: no collision, min clearance >= --min-clear (0.10 m), and SUCCEEDED unless --may-stop
+(cases where stopping in front of the obstacle is the right answer).
 """
 import argparse
 import json
@@ -21,7 +26,20 @@ from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamp
 from move_base_msgs.msg import MoveBaseAction, MoveBaseGoal
 from std_msgs.msg import String
 
-state = {'truth': None, 'loc': None, 'events': [], 'path': 0.0, 'last': None, 'loc_err_max': 0.0}
+state = {'truth': None, 'loc': None, 'events': [], 'path': 0.0, 'last': None, 'loc_err_max': 0.0, 'minclear': None}
+
+
+def on_event(m):
+    if m.data.startswith('MINCLEAR'):
+        state['minclear'] = float(m.data.split()[1])
+    else:
+        state['events'].append(m.data)
+
+
+def chair_legs(x, y, yaw, size=0.45, leg=0.03):
+    """Four thin legs of a chair centred at x, y."""
+    c, s, h = math.cos(yaw), math.sin(yaw), size / 2 - leg / 2
+    return [(x + c * dx - s * dy, y + s * dx + c * dy, leg) for dx, dy in ((h, h), (h, -h), (-h, h), (-h, -h))]
 
 
 def yaw_of(q):
@@ -50,15 +68,27 @@ def main():
     ap.add_argument('--box', type=float, nargs=3, default=None)
     ap.add_argument('--box-ahead', type=float, nargs=2, default=None, metavar=('DIST', 'DELAY_S'),
                     help='drop a box DIST m in front of the robot after DELAY_S (a chair pushed in)')
+    ap.add_argument('--box-size', type=float, default=0.4)
+    ap.add_argument('--chair', type=float, nargs=3, default=None, metavar=('X', 'Y', 'DELAY_S'))
+    ap.add_argument('--chair-ahead', type=float, nargs=2, default=None, metavar=('DIST', 'DELAY_S'))
+    ap.add_argument('--min-clear', type=float, default=0.10)
+    ap.add_argument('--may-stop', action='store_true', help='ABORTED is fine (no way past)')
     ap.add_argument('--timeout', type=float, default=120)
     ap.add_argument('--name', default='case')
     a = ap.parse_args(rospy.myargv()[1:])
     rospy.init_node('sim_scenario')
     rospy.Subscriber('/tron_sim/truth', PoseStamped, on_truth)
     rospy.Subscriber('/tron/loc_status', String, on_loc)
-    rospy.Subscriber('/tron_sim/events', String, lambda m: state['events'].append(m.data))
+    rospy.Subscriber('/tron_sim/events', String, on_event)
     pub_init = rospy.Publisher('/initialpose', PoseWithCovarianceStamped, queue_size=1, latch=True)
-    pub_box = rospy.Publisher('/tron_sim/add_box', PointStamped, queue_size=1, latch=True)
+    pub_box = rospy.Publisher('/tron_sim/add_box', PointStamped, queue_size=10)
+
+    def drop(x, y, size):
+        b = PointStamped()
+        b.header.frame_id = 'map'
+        b.point.x, b.point.y, b.point.z = x, y, size
+        pub_box.publish(b)
+        time.sleep(0.05)
     report = {'name': a.name, 'start': a.start, 'goal': a.goal, 'box': a.box}
     client = actionlib.SimpleActionClient('move_base', MoveBaseAction)
     if not client.wait_for_server(rospy.Duration(30)):
@@ -93,24 +123,32 @@ def main():
     client.send_goal(g)
     box_sent = a.box is None
     ahead_sent = a.box_ahead is None
+    chair_sent = a.chair is None
+    chair_ahead_sent = a.chair_ahead is None
     while not rospy.is_shutdown():
         st = client.get_state()
         if st not in (GoalStatus.PENDING, GoalStatus.ACTIVE):
             break
         if not box_sent and time.time() - t_start > a.box[2]:
-            b = PointStamped()
-            b.header.frame_id = 'map'
-            b.point.x, b.point.y = a.box[0], a.box[1]
-            pub_box.publish(b)
+            drop(a.box[0], a.box[1], a.box_size)
             box_sent = True
+        if not chair_sent and time.time() - t_start > a.chair[2]:
+            for leg in chair_legs(a.chair[0], a.chair[1], 0.0):
+                drop(*leg)
+            chair_sent = True
         if not ahead_sent and time.time() - t_start > a.box_ahead[1] and state['truth']:
             x, y, th = state['truth']
-            b = PointStamped()
-            b.header.frame_id = 'map'
-            b.point.x, b.point.y = x + a.box_ahead[0] * math.cos(th), y + a.box_ahead[0] * math.sin(th)
-            pub_box.publish(b)
+            bx, by = x + a.box_ahead[0] * math.cos(th), y + a.box_ahead[0] * math.sin(th)
+            drop(bx, by, a.box_size)
             ahead_sent = True
-            report['box_ahead_at'] = [round(b.point.x, 2), round(b.point.y, 2)]
+            report['box_ahead_at'] = [round(bx, 2), round(by, 2)]
+        if not chair_ahead_sent and time.time() - t_start > a.chair_ahead[1] and state['truth']:
+            x, y, th = state['truth']
+            cx, cy = x + a.chair_ahead[0] * math.cos(th), y + a.chair_ahead[0] * math.sin(th)
+            for leg in chair_legs(cx, cy, th):
+                drop(*leg)
+            chair_ahead_sent = True
+            report['chair_ahead_at'] = [round(cx, 2), round(cy, 2)]
         if time.time() - t_start > a.timeout:
             client.cancel_goal()
             report['timeout'] = True
@@ -126,9 +164,13 @@ def main():
         'final_dist_to_goal_m': round(math.hypot(tr[0] - a.goal[0], tr[1] - a.goal[1]), 2),
         'collisions': [e for e in state['events'] if e.startswith('COLLISION')],
         'loc_error_max_m': round(state['loc_err_max'], 3),
+        'min_clearance_m': state['minclear'],
     })
+    ok_result = report['result'] == 'SUCCEEDED' or (a.may_stop and report['result'] in ('ABORTED', 'CANCELLED'))
+    report['pass'] = bool(ok_result and not report['collisions'] and state['minclear'] is not None
+                          and state['minclear'] >= a.min_clear)
     print(json.dumps(report))
-    return 0 if report['result'] == 'SUCCEEDED' and not report['collisions'] else 1
+    return 0 if report['pass'] else 1
 
 
 if __name__ == '__main__':

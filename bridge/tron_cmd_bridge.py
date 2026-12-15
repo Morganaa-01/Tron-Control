@@ -147,6 +147,10 @@ class MiniWebSocket:
 
 DRIFT_SPEED = 0.05     # m/s while the command is zero
 DRIFT_SECONDS = 2.0
+# 1.6.2: faster than navigation ever commands (max 0.3 m/s) -> someone drives with the remote, or the
+# robot moves by itself. Either way navigation must not go on: lock motion until a new goal.
+FOREIGN_SPEED = 0.40
+FOREIGN_SECONDS = 0.5
 
 
 def clamp(value, limit):
@@ -156,6 +160,9 @@ def clamp(value, limit):
 
 
 class Bridge:
+    foreign_since = None    # class defaults: tests build a Bridge without __init__
+    foreign_locked = False
+
     def __init__(self, args):
         self.args = args
         self.log_file = open(args.log, 'a', buffering=1) if args.log else None
@@ -177,6 +184,8 @@ class Bridge:
         self.localized, self.loc_time = False, -1e9
         self.drift_since = None    # monotonic time the robot started moving while we command zero
         self.drift_warned = False
+        self.foreign_since = None
+        self.foreign_locked = False
 
     def stamp(self):
         """Millisecond timestamp in the motion host's clock (it may differ from this computer)."""
@@ -246,6 +255,10 @@ class Bridge:
             return False, 'no fresh robot status'
         if not status or status in BLOCKED_STATUS or any(w in status for w in BLOCKED_WORDS):
             return False, 'robot status %s' % (status or 'unknown')
+        with self.state_lock:
+            foreign = self.foreign_locked
+        if foreign:
+            return False, 'robot was moved by the remote / by itself; send a new goal to go on'
         if self.args.fence > 0:
             with self.state_lock:
                 origin, xy, odom_age = self.fence_origin, self.odom_xy, time.monotonic() - self.odom_time
@@ -279,6 +292,7 @@ class Bridge:
         if not isinstance(twist_linear, (list, tuple)) or len(twist_linear) < 2:
             return
         speed = math.hypot(float(twist_linear[0]), float(twist_linear[1]))
+        self.check_foreign(speed, now)
         with self.state_lock:
             commanding_zero = self.target == (0.0, 0.0) or now - self.last_cmd > self.args.timeout
         if commanding_zero and speed > DRIFT_SPEED and self.robot_status == 'WALK':
@@ -293,6 +307,22 @@ class Bridge:
             if speed < DRIFT_SPEED / 2:
                 self.drift_warned = False
 
+    def check_foreign(self, speed, now):
+        """Faster than FOREIGN_SPEED for FOREIGN_SECONDS: lock motion (the GUI cancels the goal)."""
+        if speed > FOREIGN_SPEED:
+            if self.foreign_since is None:
+                self.foreign_since = now
+            elif now - self.foreign_since > FOREIGN_SECONDS:
+                with self.state_lock:
+                    first = not self.foreign_locked
+                    self.foreign_locked = True
+                    self.target = (0.0, 0.0)
+                if first:
+                    self.log('FOREIGN MOTION: robot moves at %.2f m/s, faster than navigation commands '
+                             '(remote control or the robot itself) -> zero, motion locked until a new goal' % speed)
+        else:
+            self.foreign_since = None
+
     def new_goal(self, goal_distance=None):
         """--fence-per-goal: a new goal from the operator moves the fence to where the robot is now.
 
@@ -305,6 +335,7 @@ class Bridge:
             self.fence_origin = self.odom_xy if fresh else None   # None: set by the next odometry message
             self.fence_radius = radius
             was_tripped, self.fence_tripped = self.fence_tripped, False
+            self.foreign_locked, self.foreign_since = False, None
         self.log('new goal%s: fence centre moved to the robot, radius %.1f m%s'
                  % ('' if goal_distance is None else ' %.2f m away' % goal_distance, radius,
                     ' (fence was tripped; cleared by the new goal)' if was_tripped else ''))

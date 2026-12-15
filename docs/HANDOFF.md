@@ -1,4 +1,4 @@
-# TRON1 navigation – handoff (state of 2026-12-15 evening, TRON Control 1.6.1)
+# TRON1 navigation – handoff (state of 2026-12-15 evening, TRON Control 1.6.2)
 
 Written so that a new Claude session (or person) with no memory can continue. Read
 `CLAUDE.md` first (rules). Newest lab notes: `docs/NOTES_2026-12-15_lab.md`.
@@ -12,7 +12,20 @@ Afternoon: the lab was re-mapped (`lab_1215V3`, nobody near the robot); localiza
 **1.6.1** adds the ⌂ Kezdőpont button, a ④ that never throws away a good pose, a live
 "Mi történik most?" panel and a clean close. Open problems: ④ (whole-map search) is still ambiguous
 in the cluttered lab (use Kezdőpont), sudden obstacles make the robot stop and give up instead of
-detouring, low obstacles (<12 cm, chair legs) are invisible, the lab's free corridors are narrow.
+detouring, the lab's free corridors are narrow.
+
+**1.6.2** (after the 1.6.1 live test, where the robot touched a chair leg with its wheel while
+slowly passing it): obstacle scan `/tron/scan_obs` from 0.06 m (floor noise measured -0.02..+0.01 m),
+`tron_scan_memory` keeps obstacles that enter the LiDAR's 0.45 m blind zone (the costmap used to
+CLEAR them: an empty beam is ray-traced as free) and publishes `/tron/scan_nav` for the costmaps,
+footprint padding 0.05, inflation 0.70 / scaling 3.0, DWA occdist 0.1, guard checks the footprint
++ 0.04 m along the commanded arc (front and sides) and only blocks turning when the corners would
+touch. Bridge locks motion and the GUI cancels the goal when the robot moves > 0.4 m/s (remote or
+by itself). Each navigation session is recorded (rosbag, <= 500 MB) in
+`~/.local/state/tron-control/nav_recordings` on the Dell. No floor tape: 2D Pose Estimate with
+3 merged scans (④: 5 merged scans); the Kezdőpont button only fits where mapping started.
+Sim (lab V3, 8 cases incl. chair legs beside the path, chair / person stepping in, narrow gap):
+0 collisions, min gap real body - obstacle >= 0.10 m (see `run_sim_tests.sh`).
 
 ## 2. Hardware and network
 | Machine | Role | Access |
@@ -71,20 +84,20 @@ move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_gua
 ## 4. TRON Control versions and git
 - Repo: github.com/Morganaa-01/Tron-Control (public, so the instructor can see it).
 - `main` = 1.5.7 era, untouched since. Version branches: `tron-control-1.5.8`, `-1.5.9`,
-  `tron-control-1.6.0`, **`tron-control-1.6.1` (current, use this)**; tags v1.5.6–v1.6.1. `lab-tron1-nav` = lab navigation line,
+  `tron-control-1.6.0`, `tron-control-1.6.1`, **`tron-control-1.6.2` (current)**; tags v1.5.6–v1.6.2. `lab-tron1-nav` = lab navigation line,
   `campus-heart` = campus map work; keep them separate.
-- Dell installs side by side: `~/.local/share/tron-control-<ver>` with desktop icons. **Use 1.6.1.**
-  Source copy used for install: `~/tron_control_161_src` (`bash install.sh`; `TRON_NO_LAUNCH=1` over ssh).
+- Dell installs side by side: `~/.local/share/tron-control-<ver>` with desktop icons. **Use 1.6.2.**
+  Source copy used for install: `~/tron_control_162_src` (`bash install.sh`; `TRON_NO_LAUNCH=1` over ssh).
 - Robot copies: `~/tron_ws/tron_nav` (ROS_PACKAGE_PATH=~/tron_ws), bridge `~/tron_bridge`. The
   Navigation tab button ① copies tron_nav + bridge from the Dell install to the robot and runs the
   bridge tests.
 - Line endings: files written on Windows may be CRLF; convert to LF before using them on Linux.
 
 ## 5. Lab procedure (what Morgana does)
-1. Dell on wifi TRON1_441-5G. TRON Control 1.6.1. Robot on the tape mark (lab start), facing the mapping start direction.
+1. Dell on wifi TRON1_441-5G. TRON Control 1.6.2. Robot standing anywhere free on the map, nobody within 2 m.
 2. Robot tab: ① Kapcsolat (and Óra szinkronizálása after any reboot), ② ROS központ, ③ LiDAR.
 3. Navigation tab: Helyszín = Labor; ① (only if code changed), ② Navigáció, ③ RViz,
-   ⌂ Kezdőpont (or 2D Pose Estimate in RViz; ④ only as a check). RViz marker: green "OK 0.xx" =
+   2D Pose Estimate in RViz (⌂ Kezdőpont only at the mapping start; ④ only as a check). RViz marker: green "OK 0.xx" =
    localized, red "LOST" = do not send goals. "Mi történik most?" shows every stage live.
 4. Robot standing (WALK), remote in hand, ⑤ Mozgás engedélyezése, then 2D Nav Goal in RViz.
    Consecutive goals are allowed. ■ ÁLLJ cancels the goal and stops the bridge.

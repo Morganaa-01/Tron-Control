@@ -243,10 +243,12 @@ def test_turn_shaping_and_localization_gate():
 
 
 def test_fence():
-    server = FakeServer(status='WALK', odom_speed=2.0)   # fake robot drifts away at 2 m/s
+    # Fake robot drifts away at 0.35 m/s (below the 0.4 m/s foreign-motion lock of 1.6.2, which would
+    # stop it first at 2 m/s).
+    server = FakeServer(status='WALK', odom_speed=0.35)
     log = os.path.join(tempfile.mkdtemp(), 'f.log')
     subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.2', '0', '2.5',
-                    '--fence', '1.0', '--host', '127.0.0.1', '--port', str(server.port), '--log', log],
+                    '--fence', '0.4', '--host', '127.0.0.1', '--port', str(server.port), '--log', log],
                    capture_output=True, text=True, timeout=20)
     time.sleep(0.3)
     msgs = [(t, m) for t, m in server.received if m['title'] in ('request_twist', 'request_enable_odom')]
@@ -254,8 +256,8 @@ def test_fence():
     moving = [t for t, m in msgs if m['title'] == 'request_twist' and m['data']['x'] != 0]
     tw = [m for _, m in msgs if m['title'] == 'request_twist']
     text = open(log).read()
-    check('FENCE' in text, 'fence trips when the robot is farther than 1 m')
-    check(moving and moving[-1] - moving[0] < 0.8, 'motion stops at the fence (%.2f s of motion at 2 m/s fake drift)'
+    check('FENCE' in text, 'fence trips when the robot is farther than 0.4 m')
+    check(moving and moving[-1] - moving[0] < 1.6, 'motion stops at the fence (%.2f s of motion at 0.35 m/s fake drift)'
           % ((moving[-1] - moving[0]) if moving else 0))
     check(all(m['data']['x'] == 0 for m in tw[-20:]), 'after the fence only zeros are sent')
     server = FakeServer(status='WALK', odom_speed=None)  # no odometry at all
@@ -312,6 +314,48 @@ def test_drift_warning():
     check(not lines, 'moving on command is not drift')
 
 
+def test_foreign_motion():
+    import argparse
+    b = tb.Bridge.__new__(tb.Bridge)
+    b.args = argparse.Namespace(timeout=0.3, fence=0, require_localized=False)
+    b.log_file = None
+    b.state_lock = threading.Lock()
+    b.robot_status, b.status_time = 'WALK', time.monotonic()
+    b.target, b.last_cmd = (0.3, 0.0), 0.0
+    b.drift_since, b.drift_warned = None, False
+    lines = []
+    b.log = lines.append
+    for k in range(6):
+        b.check_drift([0.3, 0.0, 0.0], 100.0 + 0.1 * k)
+    check(not lines and b.motion_allowed()[0], 'navigation speed (0.3 m/s) is not foreign motion')
+    for k in range(10):
+        b.check_drift([0.9, 0.0, 0.0], 101.0 + 0.1 * k)
+    check(sum('FOREIGN MOTION' in l for l in lines) == 1 and b.target == (0.0, 0.0),
+          'remote-control speed (0.9 m/s) is reported once and the target is zeroed')
+    check(b.motion_allowed()[0] is False, 'foreign motion locks motion')
+    b.odom_time, b.odom_xy = time.monotonic(), (0.0, 0.0)
+    b.fence, b.fence_radius = 3.0, 3.0
+    b.args.fence, b.args.fence_max, b.args.fence_margin = 3.0, 8.0, 1.5
+    b.fence_tripped, b.fence_origin = False, None
+    b.new_goal(2.0)
+    b.fence_origin = (0.0, 0.0)
+    check(b.motion_allowed()[0] is True, 'a new goal unlocks it')
+
+
+def test_foreign_motion_live():
+    server = FakeServer(status='WALK', odom_speed=2.0)   # pushed / driven by the remote at 2 m/s
+    log = os.path.join(tempfile.mkdtemp(), 'g.log')
+    subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.2', '0', '2.5',
+                    '--fence', '0', '--host', '127.0.0.1', '--port', str(server.port), '--log', log],
+                   capture_output=True, text=True, timeout=20)
+    time.sleep(0.3)
+    tw = twists(server)
+    moving = [t for t, m in server.received if m['title'] == 'request_twist' and m['data']['x'] != 0]
+    check('FOREIGN MOTION' in open(log).read(), 'live: 2 m/s odometry is reported as foreign motion')
+    check(moving and moving[-1] - moving[0] < 1.5 and all(m['data']['x'] == 0 for m in tw[-10:]),
+          'live: motion stops and only zeros follow')
+
+
 def test_dry_run():
     r = subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '0.5',
                         '--dry-run', '--host', '127.0.0.1', '--port', '9', '--log', ''],
@@ -335,6 +379,8 @@ if __name__ == '__main__':
     test_fence()
     test_fence_per_goal()
     test_drift_warning()
+    test_foreign_motion()
+    test_foreign_motion_live()
     test_dry_run()
     test_refused_pulse_length()
     print('RESULT', 'FAILED' if check.failed else 'ALL PASSED')

@@ -14,6 +14,12 @@ We apply the same flip F here, so `odom` and `body` are z-up.
 with the odometry roll/pitch, then the floor plane is fitted per scan. Only
 points between --min-h and --max-h above that floor become obstacles. That
 way the floor never turns into a wall, even when the robot leans a few degrees.
+
+Two scans (1.6.2):
+* /tron/scan      min_h 0.12 m - for the localizer (the maps are built from 0.15 m up)
+* /tron/scan_obs  obs_min_h 0.06 m - obstacles for the guard and the costmap, so chair legs,
+  chair bases and low boxes are seen. Floor noise measured 2026-12-15: residual within
+  -0.02..+0.01 m (0.06 m = 3x margin).
 """
 import math
 import struct
@@ -81,11 +87,22 @@ def fit_floor(pts, prev, min_pts=150):
     return a, b, c, True
 
 
+def beam_ranges(obs, ro, n_beams):
+    """Nearest obstacle per beam (inf = nothing). obs: Nx2+ points in the body frame, ro: their ranges."""
+    ranges = np.full(n_beams, np.inf, dtype=np.float32)
+    if len(obs):
+        inc = 2 * math.pi / n_beams
+        idx = ((np.arctan2(obs[:, 1], obs[:, 0]) + math.pi) / inc).astype(int) % n_beams
+        np.minimum.at(ranges, idx, np.asarray(ro, dtype=np.float32))
+    return ranges
+
+
 class ScanOdom:
     def __init__(self):
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         self.base_frame = rospy.get_param('~base_frame', 'body')
-        self.min_h = rospy.get_param('~min_h', 0.12)      # m above floor
+        self.min_h = rospy.get_param('~min_h', 0.12)      # m above floor (localization scan)
+        self.obs_min_h = rospy.get_param('~obs_min_h', 0.06)  # m above floor (obstacle scan)
         self.max_h = rospy.get_param('~max_h', 1.40)      # m above floor
         self.range_min = rospy.get_param('~range_min', 0.45)  # robot body / legs
         self.range_max = rospy.get_param('~range_max', 8.0)
@@ -99,14 +116,15 @@ class ScanOdom:
         self.tfb = tf2_ros.TransformBroadcaster()
         self.pub_odom = rospy.Publisher('/tron/odom', Odometry, queue_size=10)
         self.pub_scan = rospy.Publisher('/tron/scan', LaserScan, queue_size=5)
+        self.pub_scan_obs = rospy.Publisher('/tron/scan_obs', LaserScan, queue_size=5)
         self.pub_obs = rospy.Publisher('/tron/obstacles', PointCloud2, queue_size=2)
         self.pub_floor = rospy.Publisher('/tron/floor_height', Odometry, queue_size=2)
         rospy.Subscriber('/Odometry', Odometry, self.on_odom, queue_size=20)
         # AnyMsg + own decoder: no livox package needed (works on the Dell for bag replays) and much
         # faster than iterating CustomPoint objects in Python.
         rospy.Subscriber('/livox/lidar', rospy.AnyMsg, self.on_lidar, queue_size=2, buff_size=2 ** 24)
-        rospy.loginfo('tron_scan_odom: h %.2f..%.2f m above floor, range %.2f..%.1f m',
-                      self.min_h, self.max_h, self.range_min, self.range_max)
+        rospy.loginfo('tron_scan_odom: h %.2f..%.2f m above floor (obstacles from %.2f m), range %.2f..%.1f m',
+                      self.min_h, self.max_h, self.obs_min_h, self.range_min, self.range_max)
 
     def on_odom(self, m):
         q = m.pose.pose.orientation
@@ -161,24 +179,13 @@ class ScanOdom:
         self.plane = (a, b, c)
         h = pts[:, 2] - (a * pts[:, 0] + b * pts[:, 1] + c)
         r = np.hypot(pts[:, 0], pts[:, 1])
-        sel = (h > self.min_h) & (h < self.max_h) & (r > self.range_min) & (r < self.range_max)
+        inside = (h < self.max_h) & (r > self.range_min) & (r < self.range_max)
+        sel = inside & (h > self.min_h)
         obs = pts[sel]
-        ro = r[sel]
-        scan = LaserScan()
-        scan.header.stamp = stamp
-        scan.header.frame_id = self.base_frame
-        scan.angle_min = -math.pi
-        scan.angle_increment = 2 * math.pi / self.n_beams
-        scan.angle_max = scan.angle_min + scan.angle_increment * (self.n_beams - 1)
-        scan.scan_time = 0.1
-        scan.range_min = self.range_min
-        scan.range_max = self.range_max
-        ranges = np.full(self.n_beams, np.inf, dtype=np.float32)
-        if len(obs):
-            idx = ((np.arctan2(obs[:, 1], obs[:, 0]) + math.pi) / scan.angle_increment).astype(int) % self.n_beams
-            np.minimum.at(ranges, idx, ro.astype(np.float32))
-        scan.ranges = ranges.tolist()
+        scan = self.make_scan(stamp, obs, r[sel])
         self.pub_scan.publish(scan)
+        low = inside & (h > self.obs_min_h)
+        self.pub_scan_obs.publish(self.make_scan(stamp, pts[low], r[low]))
         fl = Odometry()
         fl.header = scan.header
         fl.pose.pose.position.z = -c
@@ -194,6 +201,19 @@ class ScanOdom:
             pc.is_dense = True
             pc.data = obs.astype(np.float32).tobytes()
             self.pub_obs.publish(pc)
+
+    def make_scan(self, stamp, obs, ro):
+        scan = LaserScan()
+        scan.header.stamp = stamp
+        scan.header.frame_id = self.base_frame
+        scan.angle_min = -math.pi
+        scan.angle_increment = 2 * math.pi / self.n_beams
+        scan.angle_max = scan.angle_min + scan.angle_increment * (self.n_beams - 1)
+        scan.scan_time = 0.1
+        scan.range_min = self.range_min
+        scan.range_max = self.range_max
+        scan.ranges = beam_ranges(obs, ro, self.n_beams).tolist()
+        return scan
 
 
 if __name__ == '__main__':
