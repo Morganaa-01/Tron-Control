@@ -1,8 +1,11 @@
-TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.5.8)
+TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.5.9)
 =====================================================================
 
-Kell hozzá: Dell laptop TRON Control 1.5.8-cal, a robot, a távirányító, egy segítő.
+Kell hozzá: Dell laptop TRON Control 1.5.9-cal, a robot, a távirányító, egy segítő.
 A Dell a robot Wi-Fi-jén (TRON1_..._5G). Claude nem kell hozzá.
+
+GOMBOK SZÍNE (1.5.9): sárga = folyamatban, zöld = kész / fut, piros = hiba (ilyenkor nézd
+  a Navigáció fül alján a naplót). Minden lépés a ~/.local/state/tron-control mappába is naplózódik.
 
 BIZTONSÁG — mindig így
   • A távirányító végig egy ember kezében van. VÉSZFÉK: a két kar benyomása.
@@ -16,7 +19,7 @@ BIZTONSÁG — mindig így
   • Az első bemutató előtt próbáld végig ugyanitt, kis távolsággal (1–2 m).
 
 0. FELKÉSZÜLÉS (egyszer, előző nap)
-  a) Dell: TRON Control 1.5.8 telepítése:  cd <repo mappa> && bash install.sh
+  a) Dell: TRON Control 1.5.9 telepítése:  cd <repo mappa> && bash install.sh
   b) TRON Control → Robot fül → ⚿ SSH beállítása (ha még nem volt), ① Kapcsolat ellenőrzése.
   c) Navigáció fül → ① Navigáció frissítése a roboton.
      A naplóban: „Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED”.
