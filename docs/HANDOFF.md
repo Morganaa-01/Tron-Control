@@ -6,7 +6,8 @@ Written so that a new Claude session (or person) with no memory can continue. Re
 ## 1. Goal and status
 Goal: TRON1 drives autonomously A→B in the lab, later on campus ("Campus Heart"); the demo must be
 runnable by the professor from the TRON Control GUI (`BEMUTATO_HU.txt`) without Claude.
-**Everything must also work on campus → no floor tape / lab-only tricks.**
+**Everything must also work on campus (Campus Heart) → no floor tape / lab-only tricks;
+every fix is checked against the campus too (Morgana, confirmed again 2026-12-15 18:43).**
 
 Status 2026-12-15 evening, **TRON Control 1.6.2** (branch `tron-control-1.6.2`, tag `v1.6.2`,
 installed on the Dell as `~/.local/share/tron-control-1.6.2`):
@@ -159,6 +160,7 @@ Then `map_from_pcd.py` → `make_nav_map.py` with a keepout polygon → `places/
    not in git) shows the robot remote-driven past chairs right after the test; the log has no goals then.
 5. Glass walls invisible to the LiDAR → keepout; check the V3 keepout polygon in RViz.
 6. Leftover FAST-LIO archives on the robot: `~/…/FAST_LIO/PCD/archived_scans_20261215_1523` (8.2 GB)
-   and `_1552` (1.0 GB) – delete only with Morgana's OK.
+   and `_1552` (1.0 GB). Morgana 2026-12-15 18:43: **keep them for now, do not delete**; ask again
+   when robot disk space matters.
 7. GUI: show the guard state (why it stops) more clearly; `map_from_pcd.py --outline` option.
 8. Optional: OBS on the Dell needs internet + her sudo; the built-in recorder works.
