@@ -39,6 +39,23 @@ TEXTS_EN = {
     'Valódi robot: előtte a Robot fülön ② ROS központ és ③ LiDAR. A robot ettől még nem mozdul.': 'Real robot: first start ② ROS master and ③ LiDAR on the Robot tab. The robot does not move yet.',
     '③  RViz megnyitása': '③  Open RViz',
     '2D Pose Estimate = A pont (ahol a robot áll), 2D Nav Goal = B pont.': '2D Pose Estimate = point A (where the robot stands), 2D Nav Goal = point B.',
+    '⌂  Kezdőpont (A pont = a szalag)': '⌂  Start point (A = the tape mark)',
+    'Mi történik most?': 'What is happening now?', 'Részletes napló': 'Detailed log',
+    'Odometria': 'Odometry', 'Akadály-scan': 'Obstacle scan', 'Lokalizáció': 'Localization',
+    'Útvonaltervezés': 'Path planning', 'Haladás': 'Driving', 'Mozgás-híd': 'Motion bridge',
+    'FAST-LIO (LiDAR+IMU)': 'FAST-LIO (LiDAR+IMU)', 'szintezett LiDAR-szelet': 'levelled LiDAR slice',
+    'likelihood-field illesztés': 'likelihood-field matching', 'move_base • GlobalPlanner': 'move_base • GlobalPlanner',
+    'DWA helyi tervező': 'DWA local planner', 'tron_guard': 'tron_guard', 'WebSocket → LimX': 'WebSocket → LimX',
+    'fut, friss adat': 'running, fresh data', 'nincs friss adat (%.0f s)': 'no fresh data (%.0f s)',
+    'követés': 'tracking', 'nincs cél': 'no goal', 'út %.1f m': 'path %.1f m', 'nincs útvonal': 'no path',
+    'áll': 'standing', 'hátralévő %.1f m': 'remaining %.1f m', 'szabad': 'clear', 'vár': 'waiting',
+    'engedélyezve, csak WALK + lokalizálva, 0,3 s watchdog': 'enabled, only WALK + localized, 0.3 s watchdog',
+    'A robot a padlón jelölt kezdőponton áll, a térképezés kezdőirányába nézve. A gomb oda teszi a robotot a térképen (±0,3 m, ±15° finomítás).': 'The robot stands on the start mark on the floor, facing the mapping start direction. The button puts the robot there on the map (±0.3 m, ±15° refinement).',
+    'Ennek a helyszínnek nincs kezdőpontja (place.yaml: start).': 'This place has no start point (place.yaml: start).',
+    'kezdőpont elküldve, illesztés…': 'start pose sent, matching…',
+    'Kezdőpont: ': 'Start point: ',
+    'nem illeszkedik – jó helyen áll a robot? Próbáld 2D Pose Estimate-tel': 'no match – is the robot on the mark? Try a 2D Pose Estimate',
+    'a jó helyzet megmaradt': 'good pose kept',
     '④  Automatikus helymeghatározás': '④  Automatic localization',
     'Ha nem akarsz A pontot kattintani: a robot az egész térképen megkeresi magát. RViz-ben ellenőrizd!': 'If you do not want to click point A: the robot searches the whole map. Check it in RViz!',
     '⑤  Mozgás engedélyezése': '⑤  Enable motion',
@@ -71,6 +88,8 @@ TEXTS_EN = {
     'tiltva (ÁLLJ)': 'disabled (STOP)', 'leállítva': 'stopped', 'leállítás': 'stopping', 'kész': 'done',
     'Cél: ': 'Goal: ',
     'több hasonló hely – 2D Pose Estimate kell': 'several look-alike places – give a 2D Pose Estimate',
+    'több hasonló hely – Kezdőpont vagy 2D Pose Estimate kell': 'several look-alike places – use Start point or a 2D Pose Estimate',
+    'fut (nincs akadály)': 'running (clear)',
     'nincs egyezés – pontosabb 2D Pose Estimate': 'no match – more precise 2D Pose Estimate',
     'nem találta – 2D Pose Estimate kell': 'not found – give a 2D Pose Estimate',
     'Roboton visszamaradt navigáció: ': 'Navigation left on the robot: ',
@@ -82,7 +101,7 @@ TEXTS_EN = {
     'gurul – kalibráld': 'rolling – recalibrate',
     'kerítés: célonként, cél + 1,5 m, max 8 m': 'fence: per goal, goal + 1.5 m, max 8 m', 'Akadályfigyelő: ': 'Obstacle guard: ',
     '① Frissítés': '① Update', '② Navigáció': '② Navigation', '③ RViz': '③ RViz', '④ Helymeghatározás': '④ Localization',
-    '⑤ Mozgás': '⑤ Motion', '⑥ Leállítás': '⑥ Stop',
+    '⑤ Mozgás': '⑤ Motion', '⑥ Leállítás': '⑥ Stop', '⌂ Kezdőpont': '⌂ Start point',
 }
 
 
@@ -130,6 +149,81 @@ def robot_bridge_command(fence):
     return 'FENCE=' + shlex.quote('%g' % float(fence)) + ' bash ' + ROBOT_NAV + '/tools/start_bridge.sh'
 
 
+def start_pose_command(place):
+    """nav_status.py command that puts the robot on the place's start mark (place.yaml: start)."""
+    start = place.get('start')
+    if not start or len(start) != 3:
+        raise ValueError('place has no start pose')
+    x, y, yaw = (float(v) for v in start)
+    for v in (x, y, yaw):
+        if v != v or v in (float('inf'), float('-inf')):
+            raise ValueError('bad start pose')
+    return 'init %.3f %.3f %.1f %.2f %.1f' % (x, y, yaw, START_SIGMA_XY, START_SIGMA_YAW)
+
+
+LIVE_STAGES = (('odom', 'Odometria', 'FAST-LIO (LiDAR+IMU)'), ('scan', 'Akadály-scan', 'szintezett LiDAR-szelet'),
+               ('loc', 'Lokalizáció', 'likelihood-field illesztés'), ('plan', 'Útvonaltervezés', 'move_base • GlobalPlanner'),
+               ('drive', 'Haladás', 'DWA helyi tervező'), ('guard', 'Akadályfigyelő', 'tron_guard'),
+               ('bridge', 'Mozgás-híd', 'WebSocket → LimX'))
+
+
+def live_lines(live, loc, motion, t=lambda s: s):
+    """Plain-language state of every stage: {key: (text, colour)}. live = nav_status 'live' JSON,
+    loc = last 'loc' JSON, motion = text of the Motion status. Pure function (tested)."""
+    ok, warn, bad, idle = '#16803c', '#946200', '#c62828', '#666666'
+    nodes = live.get('nodes')
+    def running(key):
+        return nodes is None or key in nodes
+    res = {}
+    for key, node, age_key in (('odom', 'fastlio', 'odom_age'), ('scan', 'scan', 'scan_age')):
+        age = live.get(age_key)
+        if not running(node):
+            res[key] = (t('nem fut'), bad)
+        elif age is None or age > 2.0:
+            res[key] = (t('nincs friss adat (%.0f s)') % (age or 0), warn)
+        else:
+            res[key] = (t('fut, friss adat'), ok)
+    if not running('loc'):
+        res['loc'] = (t('nem fut'), bad)
+    elif loc.get('localized'):
+        text = t('követés') + ' %.2f' % loc.get('score', 0.0)
+        if loc.get('pose'):
+            text += '  x=%.1f y=%.1f' % tuple(loc['pose'][:2])
+        res['loc'] = (text, ok)
+    else:
+        res['loc'] = (t('nincs lokalizálva') + ' %.2f' % loc.get('score', 0.0), warn)
+    status = live.get('goal_status', 'IDLE')
+    if not running('planner'):
+        res['plan'] = (t('nem fut'), bad)
+    elif status in ('ACTIVE', 'PENDING'):
+        plan = live.get('plan_len')
+        res['plan'] = ((t('út %.1f m') % plan) if plan is not None else '…', ok)
+    elif status == 'ABORTED':
+        res['plan'] = ('ABORTED – ' + t('nincs útvonal'), bad)
+    else:
+        res['plan'] = (t('nincs cél') + ('' if status == 'IDLE' else ' (' + status + ')'), idle)
+    v, w = live.get('v', 0.0), live.get('w', 0.0)
+    if abs(v) > 0.005 or abs(w) > 0.005:
+        text = 'v=%.2f m/s  ω=%.2f rad/s' % (v, w)
+        if live.get('remaining') is not None:
+            text += '  ' + t('hátralévő %.1f m') % live['remaining']
+        res['drive'] = (text, ok)
+    else:
+        res['drive'] = (t('áll'), idle)
+    guard = live.get('guard')
+    if not running('guard'):
+        res['guard'] = (t('nem fut'), bad)
+    elif guard is None or guard == 'clear':
+        res['guard'] = (t('szabad'), ok)
+    else:
+        res['guard'] = (guard, bad if guard.startswith('STOP') else warn)
+    if running('bridge') and nodes is not None and 'bridge' in nodes:
+        res['bridge'] = (motion or t('engedélyezve, csak WALK + lokalizálva, 0,3 s watchdog'), ok if '!' not in (motion or '') else bad)
+    else:
+        res['bridge'] = (t('tiltva'), idle)
+    return res
+
+
 def ros_env(master, own_ip):
     return ('source /opt/ros/noetic/setup.bash && export ROS_PACKAGE_PATH=' + shlex.quote(str(NAV_DIR)) +
             '${ROS_PACKAGE_PATH:+:$ROS_PACKAGE_PATH} ROS_MASTER_URI=' + shlex.quote(master) +
@@ -170,8 +264,10 @@ NAV_CLEANUP = ('pkill -INT -f "[t]ron_cmd_bridge.py" ; pkill -INT -f "[t]ron_nav
                'if pgrep -f "[t]ron_nav.launch|__name:=move_base|[t]ron_cmd_bridge" >/dev/null; then echo STILL_RUNNING; '
                'else echo CLEAN; fi')
 
-STEP_KEYS = ('deploy', 'nav', 'rviz', 'loc', 'motion', 'stop')
-STEP_NAMES = {'deploy': '① Frissítés', 'nav': '② Navigáció', 'rviz': '③ RViz', 'loc': '④ Helymeghatározás',
+STEP_KEYS = ('deploy', 'nav', 'rviz', 'home', 'loc', 'motion', 'stop')
+START_SIGMA_XY = 0.15       # m   -> the localizer searches +-0.30 m around the start mark
+START_SIGMA_YAW = 7.5       # deg -> +-15 deg
+STEP_NAMES = {'deploy': '① Frissítés', 'nav': '② Navigáció', 'rviz': '③ RViz', 'home': '⌂ Kezdőpont', 'loc': '④ Helymeghatározás',
               'motion': '⑤ Mozgás', 'stop': '⑥ Leállítás'}
 
 
@@ -229,6 +325,7 @@ class NavPanel:
             ('①  Navigáció frissítése a roboton', 'A Dellen lévő navigációs kódot és hidat felmásolja a robotra, és lefuttatja a híd tesztjeit.', self.deploy),
             ('②  Navigáció indítása', 'Valódi robot: előtte a Robot fülön ② ROS központ és ③ LiDAR. A robot ettől még nem mozdul.', self.start_nav),
             ('③  RViz megnyitása', '2D Pose Estimate = A pont (ahol a robot áll), 2D Nav Goal = B pont.', self.open_rviz),
+            ('⌂  Kezdőpont (A pont = a szalag)', 'A robot a padlón jelölt kezdőponton áll, a térképezés kezdőirányába nézve. A gomb oda teszi a robotot a térképen (±0,3 m, ±15° finomítás).', self.start_pose),
             ('④  Automatikus helymeghatározás', 'Ha nem akarsz A pontot kattintani: a robot az egész térképen megkeresi magát. RViz-ben ellenőrizd!', self.global_localize),
             ('⑤  Mozgás engedélyezése', 'Csak valódi robotnál. Elindítja a biztonságos hidat: max 0,3 m/s, kerítés, csak WALK módban és lokalizálva.', self.enable_motion),
             ('⑥  Navigáció leállítása', 'Leállítja a hidat és a navigációt (a LiDAR fut tovább).', self.stop_nav),
@@ -254,8 +351,22 @@ class NavPanel:
             ttk.Label(status, text=t(label), font=('DejaVu Sans', 10, 'bold')).grid(row=i, column=0, sticky='w')
             ttk.Label(status, textvariable=self.vars[key]).grid(row=i, column=1, sticky='w', padx=10)
         self.vars['motion'].set(t('tiltva'))
+        status.columnconfigure(1, weight=1)
+        livebox = ttk.LabelFrame(status, text=t('Mi történik most?'))
+        livebox.grid(row=0, column=2, rowspan=4, sticky='nsew', padx=(16, 0))
+        self.live_vars, self.live_labels = {}, {}
+        for i, (key, name, algo) in enumerate(LIVE_STAGES):
+            ttk.Label(livebox, text=t(name), font=('DejaVu Sans', 9, 'bold')).grid(row=i, column=0, sticky='w', padx=4)
+            ttk.Label(livebox, text=t(algo), foreground='#555555', font=('DejaVu Sans', 8)).grid(row=i, column=1, sticky='w', padx=4)
+            var = tk.StringVar(value='—')
+            lab = ttk.Label(livebox, textvariable=var, width=40, font=('DejaVu Sans', 9))
+            lab.grid(row=i, column=2, sticky='w', padx=4)
+            self.live_vars[key], self.live_labels[key] = var, lab
+        self.detailed = tk.BooleanVar(value=False)
+        ttk.Checkbutton(livebox, text=t('Részletes napló'), variable=self.detailed).grid(row=len(LIVE_STAGES), column=0, columnspan=3, sticky='w', padx=4)
+        self.live, self.last_loc, self.last_live_text = {}, {}, None
         ttk.Label(parent, text=t('Navigációs napló'), font=('DejaVu Sans', 10, 'bold')).pack(anchor='w', pady=(6, 0))
-        self.logbox = tk.Text(parent, height=9, bg='#122338', fg='#d7e8f8', font=('DejaVu Sans Mono', 9), wrap='word')
+        self.logbox = tk.Text(parent, height=7, bg='#122338', fg='#d7e8f8', font=('DejaVu Sans Mono', 9), wrap='word')
         self.logbox.pack(fill='both', expand=True, pady=4)
         self.logbox.tag_configure('err', foreground='#ff8a80')
         self.logbox.tag_configure('ok', foreground='#9be7a8')
@@ -451,7 +562,11 @@ class NavPanel:
 
     def on_status(self, d):
         kind = d.get('type')
+        if kind == 'live':
+            self.show_live(d)
+            return
         if kind == 'loc':
+            self.last_loc = d
             self.got_loc = True
             was = self.localized
             self.localized = bool(d.get('localized'))
@@ -466,10 +581,20 @@ class NavPanel:
                 text += '  x=%.2f y=%.2f %.0f°' % tuple(pose)
             self.vars['loc'].set(text + '  ' + d.get('msg', ''))
             msg = d.get('msg', '')
+            if msg != getattr(self, 'last_loc_msg', ''):
+                if msg.startswith('localized from start pose'):
+                    self.set_step('home', '● ' + self.t('lokalizálva') + ' (%.2f)' % d.get('score', 0.0))
+                elif msg.startswith('NO MATCH') and getattr(self, 'home_pending', False):
+                    self.set_step('home', '! ' + self.t('nem illeszkedik – jó helyen áll a robot? Próbáld 2D Pose Estimate-tel'))
+                elif msg.startswith('KEPT'):
+                    self.log('nav: ' + msg + '\n')
+                    self.set_step('loc', '● ' + self.t('a jó helyzet megmaradt') + ' (%.2f)' % d.get('score', 0.0), log=False)
+                if msg.startswith('localized from') or msg.startswith('NO MATCH'):
+                    self.home_pending = False
             if not self.localized and msg != getattr(self, 'last_loc_msg', '') and (
                     msg.startswith('AMBIGUOUS') or msg.startswith('NO MATCH') or msg.startswith('global search failed')):
                 self.log('HIBA – ' + msg)
-                short = {'A': 'több hasonló hely – 2D Pose Estimate kell', 'N': 'nincs egyezés – pontosabb 2D Pose Estimate',
+                short = {'A': 'több hasonló hely – Kezdőpont vagy 2D Pose Estimate kell', 'N': 'nincs egyezés – pontosabb 2D Pose Estimate',
                          'g': 'nem találta – 2D Pose Estimate kell'}[msg[0]]
                 self.set_step('loc', '! ' + self.t(short), log=False)
             self.last_loc_msg = msg
@@ -482,6 +607,18 @@ class NavPanel:
             self.vars['guard'].set(d.get('text', ''))
         elif kind in ('sim', 'info'):
             self.log('nav: ' + d.get('text', '') + '\n')
+
+    def show_live(self, d):
+        self.live = d
+        lines = live_lines(d, self.last_loc, self.vars['motion'].get() if self.alive('bridge') else '', self.t)
+        for key, (text, colour) in lines.items():
+            self.live_vars[key].set(text)
+            self.live_labels[key].configure(foreground=colour)
+        if self.detailed.get():
+            summary = ' | '.join('%s: %s' % (self.t(name), lines[key][0]) for key, name, _ in LIVE_STAGES)
+            if summary != self.last_live_text:
+                self.log(summary)
+        self.last_live_text = ' | '.join('%s: %s' % (self.t(name), lines[key][0]) for key, name, _ in LIVE_STAGES)
 
     def send(self, command):
         p = self.procs.get('status')
@@ -505,6 +642,23 @@ class NavPanel:
         self.procs['rviz'] = subprocess.Popen(['bash', '-lc', cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.set_step('rviz', '↗ ' + self.t('megnyitva') + time.strftime(' (%H:%M)'))
         self.start_status()
+
+    def start_pose(self):
+        if not self.alive('nav'):
+            messagebox.showinfo('TRON Control', self.t('Előbb indítsd el a navigációt (②).'))
+            return
+        try:
+            command = start_pose_command(self.current_place())
+        except (ValueError, RuntimeError):
+            messagebox.showerror('TRON Control', self.t('Ennek a helyszínnek nincs kezdőpontja (place.yaml: start).'))
+            return
+        self.start_status()
+        self.home_pending = True
+        self.last_loc_msg = None
+        self.set_step('home', '… ' + self.t('kezdőpont elküldve, illesztés…'))
+        self.log(self.t('Kezdőpont: ') + command + '\n')
+        if not self.send(command):
+            self.app.root.after(1500, lambda: self.send(command))
 
     def global_localize(self):
         if not self.alive('nav'):
@@ -609,3 +763,24 @@ class NavPanel:
 
     def running(self):
         return self.alive('nav') or self.alive('bridge')
+
+    def anything_running(self):
+        return any(self.alive(k) for k in ('nav', 'bridge', 'status', 'rviz'))
+
+    def shutdown(self):
+        """Blocking (call from a worker thread): stop everything this tab started, safest first:
+        goal cancel, bridge (sends zero velocity on exit), navigation, leftovers on the robot, RViz.
+        Never touches the LimX controller. Every step has a timeout."""
+        if self.alive('nav') or self.alive('bridge'):
+            self.send('cancel')
+            self.interrupt('bridge', wait=5)
+            self.interrupt('nav', wait=20)
+            self.cleanup_robot()
+        for key in ('status', 'rviz'):
+            p = self.procs.get(key)
+            if p and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    p.kill()

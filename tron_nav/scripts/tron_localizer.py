@@ -142,6 +142,63 @@ class LikelihoodMap:
         return np.c_[self.ox + (ix * k + 0.5) * self.res, self.oy + (iy * k + 0.5) * self.res]
 
 
+def angle_diff(a, b):
+    return abs(wrap(a - b))
+
+
+def decide_global(places, current, localized, min_score, track_score, margin,
+                  near_xy=0.5, near_yaw=math.radians(20)):
+    """What to do with a whole-map search (④). Pure function (tested without ROS).
+
+    places:  [(score, (x, y, yaw)), ...] best distinct candidates, any order.
+    current: (score, (x, y, yaw)) of the current estimate refined on the same scan, or None.
+    Returns (action, score, pose, text); action is 'accept', 'keep', 'ambiguous' or 'failed'.
+
+    A good current pose is never thrown away: the lab has look-alike places, so a search that
+    cannot decide (or that finds the place where the robot already is) keeps the current pose.
+    """
+    places = sorted(places, key=lambda c: -c[0])
+    if localized and current is not None and current[0] >= track_score:
+        csc, cpose = current
+        if places:
+            bsc, bpose = places[0]
+            near = (math.hypot(bpose[0] - cpose[0], bpose[1] - cpose[1]) < near_xy and
+                    angle_diff(bpose[2], cpose[2]) < near_yaw)
+            if near or csc >= bsc - margin:
+                return 'keep', csc, cpose, 'KEPT: the global search agrees with the current pose (score %.2f)' % csc
+        else:
+            return 'keep', csc, cpose, 'KEPT: global search found nothing, current pose kept (score %.2f)' % csc
+    if not places:
+        return 'failed', 0.0, None, 'global search failed (no candidates)'
+    bsc, bpose = places[0]
+    cand_text = '; '.join('x %.1f y %.1f %.0f deg (%.2f)' % (q[0], q[1], math.degrees(q[2]), c) for c, q in places)
+    if bsc < min_score:
+        if localized and current is not None:
+            return 'keep', current[0], current[1], 'KEPT: global search failed (best %.2f), current pose kept' % bsc
+        return 'failed', bsc, None, 'global search failed (score %.2f)' % bsc
+    if len(places) > 1 and places[1][0] > bsc - margin:
+        if localized and current is not None:
+            return 'keep', current[0], current[1], 'KEPT: global search ambiguous, current pose kept. Candidates: ' + cand_text
+        return 'ambiguous', bsc, None, ('AMBIGUOUS: several places look alike - use Kezdopont or a 2D Pose Estimate. '
+                                        'Candidates: ' + cand_text)
+    return 'accept', bsc, bpose, 'localized by global search - CHECK in RViz that it is right'
+
+
+def init_window(cov_xx, cov_yawyaw):
+    """Search half-window (xy metres, yaw radians) for an initial pose, from its covariance.
+
+    RViz's 2D Pose Estimate sends a large covariance (0.25 m^2) or none: the wide default window
+    (+-0.7 m, +-25 deg). A confident start pose (TRON Control "Kezdopont", sigma 0.15 m / 7.5 deg)
+    gets a narrow window (2 sigma), so it cannot snap onto a look-alike place nearby."""
+    if 0.0 < cov_xx < 0.05:
+        xy = min(0.7, max(0.1, 2.0 * math.sqrt(cov_xx)))
+        yaw = math.radians(25)
+        if 0.0 < cov_yawyaw:
+            yaw = min(math.radians(25), max(math.radians(5), 2.0 * math.sqrt(cov_yawyaw)))
+        return xy, yaw
+    return 0.7, math.radians(25)
+
+
 class Localizer:
     def __init__(self):
         self.map_frame = rospy.get_param('~map_frame', 'map')
@@ -152,6 +209,9 @@ class Localizer:
         self.lost_score = rospy.get_param('~lost_score', 0.25)     # below this for long -> lost
         self.max_beams = int(rospy.get_param('~max_beams', 360))
         self.ambiguity_margin = rospy.get_param('~ambiguity_margin', 0.05)   # global: runner-up this close -> ask
+        # Largest per-update correction accepted while tracking. Must exceed what the +-0.15 m search can
+        # find, otherwise drift above the limit is never corrected (was a fixed 0.12 m before 1.6.1).
+        self.max_jump = rospy.get_param('~max_jump', 0.20)
         yaml_path = rospy.get_param('~map_yaml')
         self.map = LikelihoodMap(yaml_path, rospy.get_param('~sigma', 0.10))
         rospy.loginfo('tron_localizer: map %s (%dx%d, %.2f m)', yaml_path, self.map.w, self.map.h, self.map.res)
@@ -188,8 +248,10 @@ class Localizer:
     def on_init(self, m):
         q = m.pose.pose.orientation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-        self.pending_init = (m.pose.pose.position.x, m.pose.pose.position.y, yaw)
-        rospy.loginfo('tron_localizer: initial guess %.2f %.2f %.0f deg', *self.pending_init[:2], math.degrees(yaw))
+        xy, ya = init_window(m.pose.covariance[0], m.pose.covariance[35])
+        self.pending_init = (m.pose.pose.position.x, m.pose.pose.position.y, yaw, xy, ya)
+        rospy.loginfo('tron_localizer: initial guess %.2f %.2f %.0f deg (window +-%.2f m, +-%.0f deg)',
+                      self.pending_init[0], self.pending_init[1], math.degrees(yaw), xy, math.degrees(ya))
 
     def on_global(self, _):
         self.pending_global = True
@@ -241,11 +303,13 @@ class Localizer:
 
     def init_localize(self, pts, ob, guess):
         t0 = time.time()
-        pose, sc = self.map.search(pts, guess, 0.7, 0.05, math.radians(25), math.radians(1.5))
+        x, y, yaw, xy, ya = guess
+        pose, sc = self.map.search(pts, (x, y, yaw), xy, 0.05 if xy > 0.35 else 0.025, ya, math.radians(1.5))
         pose, sc = self.refine(pts, pose)
-        rospy.loginfo('tron_localizer: init search %.2fs score %.3f', time.time() - t0, sc)
+        rospy.loginfo('tron_localizer: init search %.2fs score %.3f at %.2f %.2f %.0f deg', time.time() - t0, sc,
+                      pose[0], pose[1], math.degrees(pose[2]))
         if sc >= self.min_score:
-            self.accept(pose, ob, sc, 'localized from 2D Pose Estimate')
+            self.accept(pose, ob, sc, 'localized from 2D Pose Estimate' if xy > 0.35 else 'localized from start pose')
         else:
             with self.lock:
                 self.localized = False
@@ -275,20 +339,30 @@ class Localizer:
             if len(places) >= 4:
                 break
         places.sort(key=lambda c: -c[0])
-        sc, pose = places[0]
-        rospy.loginfo('tron_localizer: global search %.1fs best %s', time.time() - t0,
-                      ', '.join('%.3f@(%.2f,%.2f)' % (c, q[0], q[1]) for c, q in places))
-        if sc < self.min_score:
-            self.publish_status('global search failed (score %.2f)' % sc)
-        elif len(places) > 1 and places[1][0] > sc - self.ambiguity_margin:
+        # The current estimate is always a candidate: refined on the same scan, it shows whether the
+        # robot already knows where it is.
+        current = None
+        with self.lock:
+            localized = self.localized
+            pred = compose(self.map_T_odom, ob)
+        if localized:
+            cpose, csc = self.map.search(pts, pred, 0.15, 0.025, math.radians(4), math.radians(0.5))
+            cpose, csc = self.refine(pts, cpose)
+            current = (csc, cpose)
+        rospy.loginfo('tron_localizer: global search %.1fs best %s%s', time.time() - t0,
+                      ', '.join('%.3f@(%.2f,%.2f)' % (c, q[0], q[1]) for c, q in places),
+                      (' | current %.3f@(%.2f,%.2f)' % (current[0], current[1][0], current[1][1])) if current else '')
+        action, sc, pose, text = decide_global(places, current, localized, self.min_score, self.track_score,
+                                               self.ambiguity_margin)
+        if action in ('accept', 'keep'):
+            self.accept(pose, ob, sc, text)
+        elif action == 'ambiguous':
             with self.lock:
                 self.localized = False
                 self.score = sc
-            self.publish_status('AMBIGUOUS: several places look alike - give a 2D Pose Estimate. Candidates: ' +
-                                '; '.join('x %.1f y %.1f %.0f deg (%.2f)' % (q[0], q[1], math.degrees(q[2]), c)
-                                          for c, q in places))
+            self.publish_status(text)
         else:
-            self.accept(pose, ob, sc, 'localized by global search - CHECK in RViz that it is right')
+            self.publish_status(text)
 
     def track(self, pts, ob):
         with self.lock:
@@ -298,7 +372,7 @@ class Localizer:
         now = rospy.get_time()
         if sc >= self.track_score:
             jump = math.hypot(pose[0] - pred[0], pose[1] - pred[1])
-            if jump < 0.12:
+            if jump < self.max_jump:
                 self.accept(pose, ob, sc, 'tracking')
                 return
         with self.lock:

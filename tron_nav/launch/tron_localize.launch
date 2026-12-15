@@ -11,6 +11,9 @@
   <include if="$(arg fast_lio)" file="$(find fast_lio)/launch/mapping_mid360.launch">
     <arg name="rviz" value="false"/>
   </include>
+  <!-- Navigation must not leave FAST_LIO/PCD/scans.pcd behind (it blocked the next "Start mapping").
+       Mapping (TRON Control Robot tab) sets this to true in its own recording.launch. -->
+  <param if="$(arg fast_lio)" name="/pcd_save/pcd_save_en" type="bool" value="false"/>
 
   <node pkg="map_server" type="map_server" name="map_server" args="$(arg nav_map)"/>
   <node pkg="tron_nav" type="tron_scan_odom.py" name="tron_scan_odom" output="screen"/>

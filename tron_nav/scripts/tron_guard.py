@@ -55,6 +55,8 @@ class Guard:
         rospy.Subscriber('/move_base/GlobalPlanner/plan', Path, self.on_plan, queue_size=1)
         self.pub = rospy.Publisher('/cmd_vel', Twist, queue_size=1)
         self.pub_ev = rospy.Publisher('/tron/guard', String, queue_size=5, latch=True)
+        # Latched start-up state: the GUI shows "running (clear)" before the first STOP/clear change.
+        self.pub_ev.publish(String('clear'))
         rospy.Subscriber('/tron/scan', LaserScan, self.on_scan, queue_size=1)
         rospy.Subscriber('/cmd_vel_nav', Twist, self.on_cmd, queue_size=1)
         rospy.Timer(rospy.Duration(0.05), self.tick)

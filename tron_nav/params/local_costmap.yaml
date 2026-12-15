@@ -3,7 +3,7 @@ local_costmap:
   robot_base_frame: body
   update_frequency: 5.0
   publish_frequency: 2.0
-  transform_tolerance: 0.5
+  transform_tolerance: 0.8   # FAST-LIO stamps lag 0.5-0.6 s at times (2026-12-15)
   rolling_window: true
   width: 5.0
   height: 5.0

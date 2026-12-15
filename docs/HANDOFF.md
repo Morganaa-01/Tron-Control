@@ -1,14 +1,18 @@
-# TRON1 navigation – handoff (state of 2026-12-15)
+# TRON1 navigation – handoff (state of 2026-12-15 evening, TRON Control 1.6.1)
 
 Written so that a new Claude session (or person) with no memory can continue. Read
 `CLAUDE.md` first (rules). Newest lab notes: `docs/NOTES_2026-12-15_lab.md`.
 
 ## 1. Goal and status in one paragraph
 Goal: TRON1 drives autonomously A→B in the lab, later on campus; demo runnable by the professor
-from the TRON Control GUI. Status (2026-12-15): **first real autonomous runs work in the lab** –
-a 3 m A→B at 12:10, then **4 goals in a row (2–6 m) with in-place turns** at 13:26–13:28. Open
-problems: localization on the new lab map is ambiguous (see §7), sudden obstacles make the robot
-stop and give up instead of detouring, low obstacles (<12 cm, chair legs) are invisible.
+from the TRON Control GUI. Status (2026-12-15 evening): **first real autonomous runs work in the lab** –
+a 3 m A→B at 12:10, then **4 goals in a row (2–6 m) with in-place turns** at 13:26–13:28.
+Afternoon: the lab was re-mapped (`lab_1215V3`, nobody near the robot); localization uses an
+**outline-only** map (score ~0.78 at the start mark), planning uses the solid map. TRON Control
+**1.6.1** adds the ⌂ Kezdőpont button, a ④ that never throws away a good pose, a live
+"Mi történik most?" panel and a clean close. Open problems: ④ (whole-map search) is still ambiguous
+in the cluttered lab (use Kezdőpont), sudden obstacles make the robot stop and give up instead of
+detouring, low obstacles (<12 cm, chair legs) are invisible, the lab's free corridors are narrow.
 
 ## 2. Hardware and network
 | Machine | Role | Access |
@@ -46,9 +50,13 @@ Livox /livox/lidar ─► FAST-LIO (laserMapping, odometry)
 move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_guard.py ─► /cmd_vel
 /cmd_vel ─► bridge/tron_cmd_bridge.py (ros mode) ─► WebSocket request_twist to the motion host
 ```
-- **Localizer**: likelihood-field scan matching on the place's `map.yaml`; 2D Pose Estimate
-  searches ±0.7 m/±25°; ④ global search over the whole map, refuses when several places look
-  alike (`AMBIGUOUS`). min_score 0.55.
+- **Localizer**: likelihood-field scan matching on the place's `map.yaml` (outline-only map: occupied
+  cells next to free floor; solid furniture blobs made every pose score ~1.0); 2D Pose Estimate
+  searches ±0.7 m/±25°; ⌂ Kezdőpont sends the place's `start` with sigma 0.15 m / 7.5° → search
+  ±0.3 m/±15° (window from the /initialpose covariance). ④ global search over the whole map:
+  refuses when several places look alike (`AMBIGUOUS`) **unless already localized** – then the
+  current pose is kept (`KEPT: …`, `decide_global()`). Tracking accepts corrections up to
+  `~max_jump` 0.20 m. min_score 0.55, track_score 0.50.
 - **Guard** (last safety layer): cuts forward motion when anything is in the front stop box
   (front 0.32 m + 0.25 m + 0.5·v); remembers obstacles that vanish into the blind zone; needs 1 s
   clear before moving again; no turning in place when something is inside the body's swept circle;
@@ -63,25 +71,25 @@ move_base (GlobalPlanner + DWA, max 0.3 m/s) ─► /cmd_vel_nav ─► tron_gua
 ## 4. TRON Control versions and git
 - Repo: github.com/Morganaa-01/Tron-Control (public, so the instructor can see it).
 - `main` = 1.5.7 era, untouched since. Version branches: `tron-control-1.5.8`, `-1.5.9`,
-  **`tron-control-1.6.0` (current, use this)**; tags v1.5.6–v1.6.0 (v1.6.0 marks the first 1.6.0
-  commit; later fixes are only on the branch). `lab-tron1-nav` = lab navigation line,
+  `tron-control-1.6.0`, **`tron-control-1.6.1` (current, use this)**; tags v1.5.6–v1.6.1. `lab-tron1-nav` = lab navigation line,
   `campus-heart` = campus map work; keep them separate.
-- Dell installs side by side: `~/.local/share/tron-control-<ver>` with desktop icons. **Use 1.6.0.**
-  Source copy used for install: `~/tron_control_160_src` (`bash install.sh`).
+- Dell installs side by side: `~/.local/share/tron-control-<ver>` with desktop icons. **Use 1.6.1.**
+  Source copy used for install: `~/tron_control_161_src` (`bash install.sh`; `TRON_NO_LAUNCH=1` over ssh).
 - Robot copies: `~/tron_ws/tron_nav` (ROS_PACKAGE_PATH=~/tron_ws), bridge `~/tron_bridge`. The
   Navigation tab button ① copies tron_nav + bridge from the Dell install to the robot and runs the
   bridge tests.
 - Line endings: files written on Windows may be CRLF; convert to LF before using them on Linux.
 
 ## 5. Lab procedure (what Morgana does)
-1. Dell on wifi TRON1_441-5G. TRON Control 1.6.0.
+1. Dell on wifi TRON1_441-5G. TRON Control 1.6.1. Robot on the tape mark (lab start), facing the mapping start direction.
 2. Robot tab: ① Kapcsolat (and Óra szinkronizálása after any reboot), ② ROS központ, ③ LiDAR.
 3. Navigation tab: Helyszín = Labor; ① (only if code changed), ② Navigáció, ③ RViz,
-   ④ localization (or 2D Pose Estimate in RViz). RViz marker: green "OK 0.xx" = localized,
-   red "LOST" = do not send goals.
+   ⌂ Kezdőpont (or 2D Pose Estimate in RViz; ④ only as a check). RViz marker: green "OK 0.xx" =
+   localized, red "LOST" = do not send goals. "Mi történik most?" shows every stage live.
 4. Robot standing (WALK), remote in hand, ⑤ Mozgás engedélyezése, then 2D Nav Goal in RViz.
    Consecutive goals are allowed. ■ ÁLLJ cancels the goal and stops the bridge.
-5. End: ⑥ Navigáció leállítása (also cleans leftovers on the robot), then close the app.
+5. End: ⑥ Navigáció leállítása (also cleans leftovers on the robot), then close the app
+   (1.6.1: closing asks once and stops everything the app started; mapping must be saved first).
 Mapping (Robot tab): name the map, robot standing still, ④ Térképezés (5 s countdown), drive slowly
 with the remote along the walls, return to the start, ⑥ Leállítás és mentés, ⑦ Másolás.
 Then `map_from_pcd.py` → `make_nav_map.py` with a keepout polygon → `places/<name>/`.
@@ -95,13 +103,11 @@ Then `map_from_pcd.py` → `make_nav_map.py` with a keepout polygon → `places/
   sim now models the blind zone; sim: 0 collisions in all cases, but sudden obstacles → ABORTED.
 
 ## 7. Next steps (in this order)
-1. **Walls-only localization map for the lab.** `places/lab/map.*` (2026-12-15) contains tables
-   and furniture as solid blobs, so the scan matches almost anywhere (5 places scored 0.92–1.00).
-   Build the localization map from the 12-15 recording with only tall structure (e.g. walls and
-   locker row, height band ~1.2–1.5 m or remove blobs) and keep the furniture only in the nav map.
-   Verify with replay of a recording, ④ must give one clear place. Old map kept as `*_20261214`.
-2. **"Kezdőpont" button** in the Navigation tab: sets the pose to the place's `start` (map (0,0)
-   of the 12-15 map = where that mapping run started); mark the spot on the floor with tape.
+1. **Live test of 1.6.1** in the lab: ① → ② → ⌂ Kezdőpont → ⑤ → goal (2.9, 0.7), then (5.0, 1.5)
+   (reachable corridor along the top wall, see `docs/NOTES_2026-12-15_lab.md`). Check the keepout
+   polygon in RViz (first estimate, left edge widened at 16:12).
+2. `map_from_pcd.py --outline` option (today the outline map was made by a small script: keep
+   occupied cells with a free 8-neighbour). Replay a recording to measure ④ distinctiveness on V3.
 3. Detour around sudden obstacles (now safe stop + ABORTED). Sim cases `chair_*`, `box_on_path`.
 4. Low obstacles: measure floor noise at 4–6 cm while balancing, then lower `min_h` 0.12 → 0.05–0.06.
 5. Live tests (each approved by Morgana): A→B→A, a tall box on the path, a person stepping in

@@ -14,7 +14,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-APP_VERSION = '1.6.0'
+APP_VERSION = '1.6.1'
 RELEASE_DATE = '2026-12-15'
 CLOCK_LIMIT = 5.0      # seconds; FAST-LIO and the raw recorder refuse larger offsets
 STILL_SECONDS = 5      # robot stands still at the start point before FAST-LIO starts
@@ -190,7 +190,23 @@ from nav_panel import TEXTS_EN as _NAV_TEXTS
 TRANSLATIONS.update({k: v for k, v in _NAV_TEXTS.items() if len(k) > 12})
 TRANSLATIONS['A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.']='Navigation is running. First: Navigation tab → ⑥ Stop navigation.'
 TRANSLATIONS['A navigáció fut. Leállítsam most (⑥)? Utána zárd be újra az ablakot.']='Navigation is running. Stop it now (⑥)? Then close the window again.'
+TRANSLATIONS.update({  # 1.6.1: clean close
+    'Térképezés vagy felvétel fut. Előbb mentsd (⑥ Leállítás és mentés), különben elveszik.': 'Mapping or recording is running. Save it first (⑥ Stop and save), otherwise it is lost.',
+    'Kilépés': 'Quit',
+    'Leállítsam a navigációt és minden itt indított folyamatot, és kilépjek?\n\nA LimX vezérlőhöz nem nyúlok. A robotot a távirányítóval ültesd le.': 'Stop navigation and everything started here, then quit?\n\nThe LimX controller is not touched. Sit the robot down with the remote.',
+    'Kilépés: a folyamatok leállítása…\n': 'Quitting: stopping processes…\n',
+    'leállítás…': 'stopping…',
+})
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
+
+def close_action(running, recording, busy):
+    """'quit' (nothing to stop), 'ask' (stop everything, then quit) or 'refuse' (unsaved recording)."""
+    if recording:
+        return 'refuse'
+    if running or busy:
+        return 'ask'
+    return 'quit'
+
 
 def tr(text):
     canonical = REVERSE.get(text, text)
@@ -1595,18 +1611,51 @@ class App:
         self.task(work)
 
     def close(self):
-        if self.sim_process and self.sim_process.poll() is None:
-            messagebox.showinfo('Gazebo',tr('Előbb állítsd le a szimulációt a Gazebo fülön.'));return
-        if self.nav.running():
-            if messagebox.askyesno(tr('Még futnak folyamatok'), tr('A navigáció fut. Leállítsam most (⑥)? Utána zárd be újra az ablakot.')):
-                self.nav.stop_nav()
+        """Window close: ask once, then stop what this app started and exit (never hangs)."""
+        if getattr(self, 'closing', False):
             return
-        if self.busy or any((p.poll() is None for p in self.processes.values())):
-            messagebox.showinfo(tr('Még futnak folyamatok'), tr('Az ablakot nyitva tartom. Előbb mentsd a térképet. A ROS/LiDAR folyamatok leállításához használd a lenti lehetőséget.'))
-            self.shutdown_dialog()
+        recording = [k for k in ('mapping', 'bag') if self.processes.get(k) and self.processes[k].poll() is None]
+        running = self.nav.anything_running() or any(p.poll() is None for p in self.processes.values()) or (
+            self.sim_process is not None and self.sim_process.poll() is None) or (
+            self.walker_process is not None and self.walker_process.poll() is None)
+        action = close_action(running, recording, self.busy)
+        if action == 'refuse':
+            messagebox.showwarning(tr('Még futnak folyamatok'), tr('Térképezés vagy felvétel fut. Előbb mentsd (⑥ Leállítás és mentés), különben elveszik.'))
             return
+        if action == 'ask' and not messagebox.askyesno(tr('Kilépés'), tr('Leállítsam a navigációt és minden itt indított folyamatot, és kilépjek?\n\nA LimX vezérlőhöz nem nyúlok. A robotot a távirányítóval ültesd le.')):
+            return
+        self.closing = True
         self.persist()
-        self.root.destroy()
+        if action == 'quit':
+            self.root.destroy()
+            return
+        self.emit('log', tr('Kilépés: a folyamatok leállítása…\n'))
+        try:
+            self.root.title(self.root.title() + ' — ' + tr('leállítás…'))
+        except tk.TclError:
+            pass
+
+        def work():
+            try:
+                self.nav.shutdown()
+                for key in ('lidar', 'core'):
+                    p = self.processes.get(key)
+                    if p and p.poll() is None:
+                        self.expected_stops.add(key)
+                        try:
+                            p.stdin.write(b'\x03')
+                            p.stdin.flush()
+                            p.wait(timeout=15)
+                        except (OSError, subprocess.TimeoutExpired):
+                            p.terminate()
+                for p in list(self.processes.values()) + [self.sim_process, self.walker_process]:
+                    if p is not None and p.poll() is None:
+                        p.terminate()
+            finally:
+                self.root.after(0, self.root.destroy)
+        threading.Thread(target=work, daemon=True).start()
+        # Hard deadline: the window goes away even if the robot or the network does not answer.
+        self.root.after(60000, self.root.destroy)
 
     def shutdown_dialog(self):
         if self.busy:
@@ -1628,7 +1677,7 @@ class App:
         self.task(work)
 if __name__ == '__main__':
     import tkinter.simpledialog
-    root = tk.Tk(className='TronControl160')
+    root = tk.Tk(className='TronControl161')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
     if icon_path.is_file():
         icon = tk.PhotoImage(master=root, file=str(icon_path))

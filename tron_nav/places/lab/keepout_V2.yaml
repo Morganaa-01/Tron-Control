@@ -1,0 +1,14 @@
+# Virtual walls for lab_1215V2 (2026-12-15 15:33 mapping run). Metres, map frame;
+# (0, 0) = start of the lab_1215V2 mapping run, x = start heading.
+# FIRST ESTIMATE: room free space (rotated -5 deg) shrunk by 0.3 m; bottom edge 0.2 m inside the inner bottom wall (strip beyond it excluded).
+# CHECK IN RVIZ that it lies just inside the real walls, then rebuild:
+#   python3 tools/make_nav_map.py places/lab/map_solid.yaml places/lab/keepout.yaml places/lab/nav
+area:
+  - [-2.22, -4.91]
+  - [8.12, -6.13]
+  - [8.68, 0.26]
+  - [-1.69, 1.17]
+# extra wall segments, e.g. a door: - [[x1, y1], [x2, y2]]
+walls: []
+# forbidden zones inside the area, e.g. a table: - [[x, y], [x, y], [x, y]]
+zones: []

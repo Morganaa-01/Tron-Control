@@ -1,0 +1,40 @@
+{
+  "format": "tron-2dmap-1",
+  "inputs": [
+    "/home/dell/Documents/TRON_maps/lab_1215V2/scans.pcd"
+  ],
+  "points_total": 10992815,
+  "points_used": 10308544,
+  "resolution_m": 0.05,
+  "size_cells": [
+    315,
+    252
+  ],
+  "origin_m": [
+    -5.5125,
+    -9.8889,
+    0.0
+  ],
+  "floor_normal_in_start_frame": [
+    -0.06998,
+    0.03027,
+    -0.99709
+  ],
+  "floor_tilt_deg": 4.37,
+  "start_height_above_floor_m": 0.978,
+  "start_frame_upside_down": true,
+  "floor_inlier_fraction": 0.35,
+  "heights_m": {
+    "floor_band": 0.08,
+    "obstacle_min": 0.15,
+    "obstacle_max": 1.5
+  },
+  "min_points_per_occupied_cell": 3,
+  "cells": {
+    "occupied": 19747,
+    "free": 14493,
+    "unknown": 45140
+  },
+  "pgm": "/home/dell/tron_scratch/lab_1215V2/lab_1215V2.pgm",
+  "yaml": "/home/dell/tron_scratch/lab_1215V2/lab_1215V2.yaml"
+}

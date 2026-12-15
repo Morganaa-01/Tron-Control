@@ -1,10 +1,10 @@
 # Place package: everything that differs between places. The navigation code is shared.
 name: Labor
-description: Savonia robotics lab, re-mapped on 2026-12-15 with the TRON1 (empty room, full loop, 5 cm).
-map: map.yaml          # localization map (real walls only)
-nav_map: nav.yaml      # planning map (free floor closed + virtual walls from keepout.yaml)
+description: Savonia robotics lab, lab_1215V3 (re-mapped 2026-12-15 15:57, 99 s, nobody near the robot, 5 cm). Localization map = outline only.
+map: map.yaml          # localization map (outline: occupied cells next to free floor)
+nav_map: nav.yaml      # planning map (solid V3 map_solid.yaml, free floor closed + virtual walls from keepout.yaml)
 keepout: keepout.yaml
-start: [0.0, 0.0, 0.0] # x, y (m), heading (deg): where the 2026-12-15 mapping run started
+start: [0.0, 0.0, 0.0] # x, y (m), heading (deg): where the lab_1215V3 mapping run started (tape mark)
 fence: 3.0             # m, bridge geofence from where motion was enabled
 real_robot: true       # map comes from the real robot's LiDAR -> usable for real A->B
-# The 2026-12-14 map is kept next to it: map_20261214.*, nav_20261214.*, keepout_20261214.yaml
+# Earlier maps kept next to it: *_V2.* (lab_1215V2), *_20261215.* (lab_1215), *_20261214.*

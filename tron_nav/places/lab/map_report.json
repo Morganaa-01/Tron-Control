@@ -1,29 +1,29 @@
 {
   "format": "tron-2dmap-1",
   "inputs": [
-    "/home/guest/catkin_ws/src/fast-lio-mapping_and_localization-sc-qn/third_party/FAST_LIO/PCD/lab_1215/scans.pcd"
+    "/home/dell/Documents/TRON_maps/lab_1215V3/scans.pcd"
   ],
-  "points_total": 8836998,
-  "points_used": 8259849,
+  "points_total": 7023811,
+  "points_used": 6601967,
   "resolution_m": 0.05,
   "size_cells": [
-    352,
-    229
+    356,
+    266
   ],
   "origin_m": [
-    -4.8654,
-    -8.9623,
+    -5.1265,
+    -9.0823,
     0.0
   ],
   "floor_normal_in_start_frame": [
-    -0.02184,
-    0.019,
-    -0.99958
+    -0.07857,
+    0.02334,
+    -0.99664
   ],
-  "floor_tilt_deg": 1.66,
-  "start_height_above_floor_m": 0.977,
+  "floor_tilt_deg": 4.7,
+  "start_height_above_floor_m": 0.967,
   "start_frame_upside_down": true,
-  "floor_inlier_fraction": 0.355,
+  "floor_inlier_fraction": 0.361,
   "heights_m": {
     "floor_band": 0.08,
     "obstacle_min": 0.15,
@@ -31,10 +31,10 @@
   },
   "min_points_per_occupied_cell": 3,
   "cells": {
-    "occupied": 18686,
-    "free": 15726,
-    "unknown": 46196
+    "occupied": 14346,
+    "free": 18212,
+    "unknown": 62138
   },
-  "pgm": "/home/guest/maps_1215/lab_1215.pgm",
-  "yaml": "/home/guest/maps_1215/lab_1215.yaml"
+  "pgm": "/home/dell/tron_scratch/lab_1215V3/lab_1215V3.pgm",
+  "yaml": "/home/dell/tron_scratch/lab_1215V3/lab_1215V3.yaml"
 }

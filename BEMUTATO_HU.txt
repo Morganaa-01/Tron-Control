@@ -1,11 +1,16 @@
-TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.6.0)
+TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.6.1)
 =====================================================================
 
-Kell hozzá: Dell laptop TRON Control 1.6.0-cal, a robot, a távirányító, egy segítő.
+Kell hozzá: Dell laptop TRON Control 1.6.1-gyel, a robot, a távirányító, egy segítő.
 A Dell a robot Wi-Fi-jén (TRON1_..._5G). Claude nem kell hozzá.
 
-GOMBOK SZÍNE (1.5.9): sárga = folyamatban, zöld = kész / fut, piros = hiba (ilyenkor nézd
+GOMBOK SZÍNE: sárga = folyamatban, zöld = kész / fut, piros = hiba (ilyenkor nézd
   a Navigáció fül alján a naplót). Minden lépés a ~/.local/state/tron-control mappába is naplózódik.
+
+„MI TÖRTÉNIK MOST?” PANEL (1.6.1): a Navigáció fülön soronként mutatja, mit csinál épp a program
+  (odometria: FAST-LIO, lokalizáció: likelihood-field illesztés, útvonal: GlobalPlanner, haladás: DWA,
+  akadályfigyelő: tron_guard, mozgás-híd: WebSocket). „Részletes napló” = minden változás a naplóba.
+KILÉPÉS: az ablak bezárásakor egy kérdés, utána a program mindent leállít, amit ő indított.
 
 BIZTONSÁG — mindig így
   • A távirányító végig egy ember kezében van. VÉSZFÉK: a két kar benyomása.
@@ -20,7 +25,7 @@ BIZTONSÁG — mindig így
   • Az első bemutató előtt próbáld végig ugyanitt, kis távolsággal (1–2 m).
 
 0. FELKÉSZÜLÉS (egyszer, előző nap)
-  a) Dell: TRON Control 1.6.0 telepítése:  cd <repo mappa> && bash install.sh
+  a) Dell: TRON Control 1.6.1 telepítése:  cd <repo mappa> && bash install.sh
   b) TRON Control → Robot fül → ⚿ SSH beállítása (ha még nem volt), ① Kapcsolat ellenőrzése.
   c) Navigáció fül → ① Navigáció frissítése a roboton.
      A naplóban: „Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED”.
@@ -29,8 +34,8 @@ BIZTONSÁG — mindig így
      Végén ⑥ Navigáció leállítása.
 
 1. INDÍTÁS A HELYSZÍNEN
-  1. Robot bekapcsolása, a robotot állítsd a térkép ismert pontjára
-     (Labor: a térképezés kezdőpontja, előre néz).
+  1. Robot bekapcsolása, a robotot állítsd a padlón ragasztószalaggal jelölt KEZDŐPONTRA,
+     a térképezés kezdőirányába nézve (Labor: a lab_1215V3 térképezés kezdőpontja).
   2. TRON Control → Robot fül:
        ① Kapcsolat ellenőrzése (zöld)  →  Óra szinkronizálása, ha kéri
        ② ROS központ indítása         →  ③ LiDAR indítása (zöld)
@@ -41,9 +46,12 @@ BIZTONSÁG — mindig így
        ③ RViz megnyitása
 
 2. A PONT = HOL ÁLL A ROBOT (lokalizáció)
-  4. RViz: „2D Pose Estimate” → kattints oda, ahol a robot áll, és húzd a nyilat
-     abba az irányba, amerre néz.
-     (Vagy: ④ Automatikus helymeghatározás — utána RViz-ben ellenőrizd!)
+  4. Navigáció fül: ⌂ Kezdőpont gomb. A robot a szalagon áll → a program oda teszi
+     a térképen (±0,3 m, ±15° finomítás), a gomb mellett megjelenik a pontszám.
+     Ha nem a szalagon áll: RViz „2D Pose Estimate” → kattints oda, ahol a robot áll,
+     és húzd a nyilat abba az irányba, amerre néz.
+     A ④ Automatikus helymeghatározást a zsúfolt laborban NE használd az elején
+     (több hely is hasonló); ha a robot már lokalizált, a ④ a jó helyzetet megtartja.
   5. Ellenőrzés: a Navigáció fülön „Helyzet: lokalizálva (0.6–0.8)”, és RViz-ben a piros
      akadálypontok a térkép falaira esnek. Ha nem: ismételd a 4. lépést pontosabban.
 
@@ -76,7 +84,10 @@ HIBAELHÁRÍTÁS
     így kalibrálni.
   • „Nem fut a LiDAR a roboton”: Robot fül ② és ③, várj a zöld állapotra.
   • „A térképezés (FAST-LIO) fut”: Robot fül ⑥ Leállítás és mentés, majd újra ②.
-  • „nincs lokalizálva”: 2D Pose Estimate pontosabban (a nyíl a robot orrának irányába).
+  • „nincs lokalizálva”: ⌂ Kezdőpont (robot a szalagon), vagy 2D Pose Estimate pontosabban
+    (a nyíl a robot orrának irányába).
+  • Cél: ABORTED „no valid plan”: a cél vagy a robot túl közel van egy akadályhoz / virtuális
+    falhoz (a robotnak ~0,31 m szabad hely kell körben). Adj célt a nyitott sávba.
   • A robot nem indul el, de a cél ACTIVE: lokalizált? WALK módban van? ⑤ engedélyezve?
     Az akadályfigyelő („Akadályfigyelő: STOP …”) épp tárgyat lát előtte?
   • Cél: ABORTED: a cél falon / virtuális falon túl van, vagy nincs szabad út.

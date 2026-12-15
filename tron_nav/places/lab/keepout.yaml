@@ -1,12 +1,13 @@
-# Virtual walls for the lab map of 2026-12-15 (metres, map frame; (0, 0) = mapping start,
-# x = start heading). Edit, then rebuild:
-#   python3 tools/make_nav_map.py places/lab/map.yaml places/lab/keepout.yaml places/lab/nav
-# area: the robot may only plan inside this polygon (just inside the real walls).
+# Virtual walls for lab_1215V3 (2026-12-15 15:57 mapping run). Metres, map frame;
+# (0, 0) = start of the lab_1215V3 mapping run, x = start heading.
+# FIRST ESTIMATE: room free space (rotated +15 deg) shrunk by 0.3 m; left edge moved 0.3 m out onto the real wall (16:12, start was too close).
+# CHECK IN RVIZ that it lies just inside the real walls, then rebuild:
+#   python3 tools/make_nav_map.py places/lab/map_solid.yaml places/lab/keepout.yaml places/lab/nav
 area:
-  - [-1.95, 1.30]
-  - [9.00, 1.30]
-  - [9.00, -5.10]
-  - [-1.95, -5.10]
+  - [0.65, -4.88]
+  - [9.61, -2.47]
+  - [8.12, 3.11]
+  - [-0.85, 0.71]
 # extra wall segments, e.g. a door: - [[x1, y1], [x2, y2]]
 walls: []
 # forbidden zones inside the area, e.g. a table: - [[x, y], [x, y], [x, y]]
