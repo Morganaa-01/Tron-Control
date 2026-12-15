@@ -1,0 +1,40 @@
+{
+  "format": "tron-2dmap-1",
+  "inputs": [
+    "/home/guest/catkin_ws/src/fast-lio-mapping_and_localization-sc-qn/third_party/FAST_LIO/PCD/lab_1215/scans.pcd"
+  ],
+  "points_total": 8836998,
+  "points_used": 8259849,
+  "resolution_m": 0.05,
+  "size_cells": [
+    352,
+    229
+  ],
+  "origin_m": [
+    -4.8654,
+    -8.9623,
+    0.0
+  ],
+  "floor_normal_in_start_frame": [
+    -0.02184,
+    0.019,
+    -0.99958
+  ],
+  "floor_tilt_deg": 1.66,
+  "start_height_above_floor_m": 0.977,
+  "start_frame_upside_down": true,
+  "floor_inlier_fraction": 0.355,
+  "heights_m": {
+    "floor_band": 0.08,
+    "obstacle_min": 0.15,
+    "obstacle_max": 1.5
+  },
+  "min_points_per_occupied_cell": 3,
+  "cells": {
+    "occupied": 18686,
+    "free": 15726,
+    "unknown": 46196
+  },
+  "pgm": "/home/guest/maps_1215/lab_1215.pgm",
+  "yaml": "/home/guest/maps_1215/lab_1215.yaml"
+}

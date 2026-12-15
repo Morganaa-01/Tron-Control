@@ -48,6 +48,8 @@ def main():
     ap.add_argument('--start', type=float, nargs=3, required=True)
     ap.add_argument('--goal', type=float, nargs=2, required=True)
     ap.add_argument('--box', type=float, nargs=3, default=None)
+    ap.add_argument('--box-ahead', type=float, nargs=2, default=None, metavar=('DIST', 'DELAY_S'),
+                    help='drop a box DIST m in front of the robot after DELAY_S (a chair pushed in)')
     ap.add_argument('--timeout', type=float, default=120)
     ap.add_argument('--name', default='case')
     a = ap.parse_args(rospy.myargv()[1:])
@@ -90,6 +92,7 @@ def main():
     t_start = time.time()
     client.send_goal(g)
     box_sent = a.box is None
+    ahead_sent = a.box_ahead is None
     while not rospy.is_shutdown():
         st = client.get_state()
         if st not in (GoalStatus.PENDING, GoalStatus.ACTIVE):
@@ -100,6 +103,14 @@ def main():
             b.point.x, b.point.y = a.box[0], a.box[1]
             pub_box.publish(b)
             box_sent = True
+        if not ahead_sent and time.time() - t_start > a.box_ahead[1] and state['truth']:
+            x, y, th = state['truth']
+            b = PointStamped()
+            b.header.frame_id = 'map'
+            b.point.x, b.point.y = x + a.box_ahead[0] * math.cos(th), y + a.box_ahead[0] * math.sin(th)
+            pub_box.publish(b)
+            ahead_sent = True
+            report['box_ahead_at'] = [round(b.point.x, 2), round(b.point.y, 2)]
         if time.time() - t_start > a.timeout:
             client.cancel_goal()
             report['timeout'] = True

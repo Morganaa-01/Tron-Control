@@ -70,6 +70,9 @@ TEXTS_EN = {
     'elvesztette a helyzetét': 'lost its position', 'megnyitva': 'opened', 'keresés az egész térképen': 'searching the whole map',
     'tiltva (ÁLLJ)': 'disabled (STOP)', 'leállítva': 'stopped', 'leállítás': 'stopping', 'kész': 'done',
     'Cél: ': 'Goal: ',
+    'több hasonló hely – 2D Pose Estimate kell': 'several look-alike places – give a 2D Pose Estimate',
+    'nincs egyezés – pontosabb 2D Pose Estimate': 'no match – more precise 2D Pose Estimate',
+    'nem találta – 2D Pose Estimate kell': 'not found – give a 2D Pose Estimate',
     'Roboton visszamaradt navigáció: ': 'Navigation left on the robot: ',
     'Roboton visszamaradt navigáció: nincs': 'Navigation left on the robot: none',
     'a robot ellenőrzése nem sikerült: ': 'could not check the robot: ',
@@ -462,6 +465,14 @@ class NavPanel:
             if pose:
                 text += '  x=%.2f y=%.2f %.0f°' % tuple(pose)
             self.vars['loc'].set(text + '  ' + d.get('msg', ''))
+            msg = d.get('msg', '')
+            if not self.localized and msg != getattr(self, 'last_loc_msg', '') and (
+                    msg.startswith('AMBIGUOUS') or msg.startswith('NO MATCH') or msg.startswith('global search failed')):
+                self.log('HIBA – ' + msg)
+                short = {'A': 'több hasonló hely – 2D Pose Estimate kell', 'N': 'nincs egyezés – pontosabb 2D Pose Estimate',
+                         'g': 'nem találta – 2D Pose Estimate kell'}[msg[0]]
+                self.set_step('loc', '! ' + self.t(short), log=False)
+            self.last_loc_msg = msg
         elif kind == 'goal':
             self.vars['goal'].set(d.get('status', '') + ('  ' + d['text'] if d.get('text') else ''))
             self.log(self.t('Cél: ') + d.get('status', '') + (' ' + d['text'] if d.get('text') else ''))

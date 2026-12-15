@@ -53,6 +53,7 @@ class Sim:
         self.max_z = rospy.get_param('~max_z', 0.5)
         self.tau = rospy.get_param('~tau', 0.3)
         self.beams = int(rospy.get_param('~beams', 720))
+        self.range_min = rospy.get_param('~range_min', 0.45)   # like the real LiDAR: nothing closer is reported
         self.noise = rospy.get_param('~noise', 0.01)
         self.footprint = (0.32, 0.28)
         self.cmd = (0.0, 0.0)
@@ -183,7 +184,7 @@ class Sim:
     def scan(self, ev):
         x, y, th = self.truth
         ang = -math.pi + 2 * math.pi / self.beams * np.arange(self.beams)
-        steps = np.arange(0.3, 8.0, self.res / 2)
+        steps = np.arange(0.05, 8.0, self.res / 2)
         dx = np.cos(th + ang)[:, None] * steps[None, :]
         dy = np.sin(th + ang)[:, None] * steps[None, :]
         ix = ((x + dx - self.ox) / self.res).astype(int)
@@ -195,13 +196,14 @@ class Sim:
         first = np.where(hit.any(axis=1), hit.argmax(axis=1), -1)
         r = np.where(first >= 0, steps[np.maximum(first, 0)], np.inf)
         r = r + np.random.normal(0, self.noise, r.shape) * np.isfinite(r)
+        r[r < self.range_min] = np.inf      # blind zone: a close obstacle is NOT seen (and does not hide what is behind)
         s = LaserScan()
         s.header.stamp = rospy.Time.now()
         s.header.frame_id = 'body'
         s.angle_min = -math.pi
         s.angle_increment = 2 * math.pi / self.beams
         s.angle_max = s.angle_min + s.angle_increment * (self.beams - 1)
-        s.scan_time, s.range_min, s.range_max = 0.1, 0.3, 8.0
+        s.scan_time, s.range_min, s.range_max = 0.1, self.range_min, 8.0
         s.ranges = r.astype(np.float32).tolist()
         self.pub_scan.publish(s)
 

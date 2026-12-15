@@ -1,17 +1,12 @@
-# Virtual walls for the lab map (metres, map frame). Edit, then rebuild:
+# Virtual walls for the lab map of 2026-12-15 (metres, map frame; (0, 0) = mapping start,
+# x = start heading). Edit, then rebuild:
 #   python3 tools/make_nav_map.py places/lab/map.yaml places/lab/keepout.yaml places/lab/nav
-# area: the robot may only plan inside this polygon (drawn just inside the real walls;
-#       the open sides of the scanned room are closed by it).
+# area: the robot may only plan inside this polygon (just inside the real walls).
 area:
-  - [-2.8, 1.30]
-  - [0.9, 1.55]
-  - [3.1, 1.55]
-  - [3.2, 2.15]
-  - [5.8, 2.35]
-  - [6.1, 2.05]
-  - [8.5, 2.20]
-  - [9.1, -3.90]
-  - [-2.8, -4.60]
+  - [-1.95, 1.30]
+  - [9.00, 1.30]
+  - [9.00, -5.10]
+  - [-1.95, -5.10]
 # extra wall segments, e.g. a door: - [[x1, y1], [x2, y2]]
 walls: []
 # forbidden zones inside the area, e.g. a table: - [[x, y], [x, y], [x, y]]

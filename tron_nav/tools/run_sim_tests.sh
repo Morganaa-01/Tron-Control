@@ -19,6 +19,7 @@ run_case() {   # name, start x y yaw, goal x y, [box x y delay]
   sleep 6
   local box=""
   [ -n "$6" ] && box="--box $6 $7 $8"
+  [ "$6" = "ahead" ] && box="--box-ahead $7 $8"
   python3 "$HERE/tools/sim_scenario.py" --name "$name" --start $1 $2 $3 --goal $4 $5 $box --timeout 150 \
       | tail -1 | tee -a "$OUT/sim_results.jsonl"
   kill -INT $l; sleep 3; kill $core; sleep 2
@@ -26,6 +27,8 @@ run_case() {   # name, start x y yaw, goal x y, [box x y delay]
 
 run_case straight_4m     0.1 0.2 0   4.0 0.6
 run_case box_on_path     0.1 0.2 0   4.0 0.6   2.0 0.5 4
+run_case chair_pushed_in 0.1 0.2 0   4.0 0.6   ahead 0.95 3
+run_case chair_close     0.1 0.2 0   4.0 0.6   ahead 0.75 3
 run_case long_7m         0.1 0.2 0   7.5 0.8
 run_case turn_back       4.0 0.6 0   0.5 0.3
 run_case goal_in_keepout 0.1 0.2 0   -4.0 -2.0

@@ -150,6 +150,7 @@ class Localizer:
         self.track_score = rospy.get_param('~track_score', 0.50)   # accept a tracking correction
         self.lost_score = rospy.get_param('~lost_score', 0.25)     # below this for long -> lost
         self.max_beams = int(rospy.get_param('~max_beams', 360))
+        self.ambiguity_margin = rospy.get_param('~ambiguity_margin', 0.05)   # global: runner-up this close -> ask
         yaml_path = rospy.get_param('~map_yaml')
         self.map = LikelihoodMap(yaml_path, rospy.get_param('~sigma', 0.10))
         rospy.loginfo('tron_localizer: map %s (%dx%d, %.2f m)', yaml_path, self.map.w, self.map.h, self.map.res)
@@ -258,14 +259,31 @@ class Localizer:
             k = int(np.argmax(sc))
             cands.append((float(sc[k]), tuple(poses[k])))
         cands.sort(reverse=True)
-        best = (cands[0][1], cands[0][0])
-        pose, sc = self.map.search(pts, best[0], 0.15, 0.05, math.radians(3), math.radians(1))
-        pose, sc = self.refine(pts, pose)
-        rospy.loginfo('tron_localizer: global search %.1fs score %.3f', time.time() - t0, sc)
-        if sc >= self.min_score:
-            self.accept(pose, ob, sc, 'localized by global search - CHECK in RViz that it is right')
-        else:
+        # Refine the best distinct places (> 0.8 m apart). A lab has look-alike spots: if the runner-up
+        # is nearly as good, do NOT pick one at random - report them and ask for a 2D Pose Estimate.
+        places = []
+        for _, p in cands:
+            if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 0.8 for _, q in places):
+                pose, sc = self.map.search(pts, p, 0.15, 0.05, math.radians(3), math.radians(1))
+                pose, sc = self.refine(pts, pose)
+                places.append((sc, pose))
+            if len(places) >= 4:
+                break
+        places.sort(key=lambda c: -c[0])
+        sc, pose = places[0]
+        rospy.loginfo('tron_localizer: global search %.1fs best %s', time.time() - t0,
+                      ', '.join('%.3f@(%.2f,%.2f)' % (c, q[0], q[1]) for c, q in places))
+        if sc < self.min_score:
             self.publish_status('global search failed (score %.2f)' % sc)
+        elif len(places) > 1 and places[1][0] > sc - self.ambiguity_margin:
+            with self.lock:
+                self.localized = False
+                self.score = sc
+            self.publish_status('AMBIGUOUS: several places look alike - give a 2D Pose Estimate. Candidates: ' +
+                                '; '.join('x %.1f y %.1f %.0f deg (%.2f)' % (q[0], q[1], math.degrees(q[2]), c)
+                                          for c, q in places))
+        else:
+            self.accept(pose, ob, sc, 'localized by global search - CHECK in RViz that it is right')
 
     def track(self, pts, ob):
         with self.lock:

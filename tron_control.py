@@ -94,7 +94,15 @@ PREPARE_CHUNKS = r"""
 import os,sys,glob,json
 from xml.sax.saxutils import escape
 root,dest=sys.argv[1:3]
-if glob.glob(root+'/PCD/scans*.pcd'): raise RuntimeError('Unarchived scans*.pcd exists; preserve it before starting.')
+import time
+left=glob.glob(root+'/PCD/scans*.pcd')
+if left:
+    # A leftover from an earlier FAST-LIO run: keep it, but move it out of the way (never delete).
+    keep=root+'/PCD/archived_scans_'+time.strftime('%Y%m%d_%H%M',time.localtime(max(os.path.getmtime(p) for p in left)))
+    while os.path.lexists(keep): keep+='_'
+    os.mkdir(keep)
+    for p in left: os.rename(p,keep+'/'+os.path.basename(p))
+    sys.stderr.write('archived leftover '+' '.join(os.path.basename(p) for p in left)+' -> '+keep+'\n')
 if os.path.lexists(dest): raise RuntimeError('Recording folder already exists')
 os.mkdir(dest)
 launch=dest+'/recording.launch'
