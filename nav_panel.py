@@ -60,6 +60,18 @@ TEXTS_EN = {
     'A térképezés (FAST-LIO) fut. Előbb állítsd le (⑥ a Robot fülön), mert a navigáció saját FAST-LIO-t indít.': 'Mapping (FAST-LIO) is running. Stop it first (⑥ on the Robot tab); navigation starts its own FAST-LIO.',
     'Szimulációban nincs mozgásengedélyezés: a szimulált robot magától követi a parancsokat.': 'No motion enable in simulation: the simulated robot follows commands directly.',
     'ÁLLJ: cél törölve, mozgás tiltva.\n': 'STOP: goal cancelled, motion disabled.\n',
+    'Navigációs napló': 'Navigation log', 'Navigációs napló: ': 'Navigation log: ',
+    '… folyamatban': '… in progress', 'hiba – lásd a naplót': 'error – see the log',
+    'Másolás a robotra: tron_nav + híd, utána a híd tesztjei…': 'Copying to the robot: tron_nav + bridge, then the bridge tests…',
+    'kész, tesztek OK': 'done, tests OK', 'indul (szimuláció)': 'starting (simulation)', 'indul, várj ~20 s': 'starting, wait ~20 s',
+    'LiDAR fut, térképezés nem fut. Navigáció indítása: ': 'LiDAR running, mapping not running. Starting navigation: ',
+    'leállt (kód %s) – lásd a naplót': 'exited (code %s) – see the log', 'fut': 'running',
+    '60 s után sincs válasz – lásd a naplót': 'no answer after 60 s – see the log',
+    'elvesztette a helyzetét': 'lost its position', 'megnyitva': 'opened', 'keresés az egész térképen': 'searching the whole map',
+    'tiltva (ÁLLJ)': 'disabled (STOP)', 'leállítva': 'stopped', 'leállítás': 'stopping', 'kész': 'done',
+    'Cél: ': 'Goal: ', 'Akadályfigyelő: ': 'Obstacle guard: ',
+    '① Frissítés': '① Update', '② Navigáció': '② Navigation', '③ RViz': '③ RViz', '④ Helymeghatározás': '④ Localization',
+    '⑤ Mozgás': '⑤ Motion', '⑥ Leállítás': '⑥ Stop',
 }
 
 
@@ -140,6 +152,15 @@ DEPLOY_REMOTE = ('set -e; tmp=$(mktemp -d); tar xzf - -C "$tmp"; mkdir -p ~/tron
                  'cd ~/tron_bridge && python3 test_bridge.py 2>&1 | tail -1')
 
 
+STEP_KEYS = ('deploy', 'nav', 'rviz', 'loc', 'motion', 'stop')
+STEP_NAMES = {'deploy': '① Frissítés', 'nav': '② Navigáció', 'rviz': '③ RViz', 'loc': '④ Helymeghatározás',
+              'motion': '⑤ Mozgás', 'stop': '⑥ Leállítás'}
+
+
+def step_color(text):
+    return {'●': '#16803c', '…': '#946200', '!': '#c62828', '↗': '#173b66'}.get(text[:1], '#666666')
+
+
 class NavPanel:
     def __init__(self, app, parent, language_getter):
         self.app = app
@@ -151,6 +172,8 @@ class NavPanel:
         self.procs = {}          # 'nav', 'bridge', 'status', 'rviz'
         self.tty = {}            # True: ssh -tt process (Ctrl-C goes through stdin to the robot)
         self.localized = False
+        self.got_loc = False
+        self.nav_started = 0.0
         self.vars = {k: tk.StringVar(value=self.t('nem fut')) for k in ('loc', 'goal', 'motion', 'guard')}
         t = self.t
         ttk.Label(parent, text=t('NAVIGÁCIÓ • A ponttól B pontig'), style='Title.TLabel').pack(anchor='w', pady=(4, 8))
@@ -176,9 +199,18 @@ class NavPanel:
             ('⑤  Mozgás engedélyezése', 'Csak valódi robotnál. Elindítja a biztonságos hidat: max 0,3 m/s, kerítés, csak WALK módban és lokalizálva.', self.enable_motion),
             ('⑥  Navigáció leállítása', 'Leállítja a hidat és a navigációt (a LiDAR fut tovább).', self.stop_nav),
         ]
-        for i, (title, desc, action) in enumerate(rows):
+        self.step = {}
+        for i, ((title, desc, action), key) in enumerate(zip(rows, STEP_KEYS)):
             ttk.Button(grid, text=t(title), command=action, width=34).grid(row=i, column=0, sticky='ew', pady=3)
-            ttk.Label(grid, text=t(desc), wraplength=620).grid(row=i, column=1, sticky='w', padx=12)
+            desc_label = ttk.Label(grid, text=t(desc), wraplength=420)
+            desc_label.grid(row=i, column=1, sticky='ew', padx=12)
+            # responsive: the description wraps to the space it really has
+            desc_label.bind('<Configure>', lambda e, w=desc_label: w.configure(wraplength=max(200, e.width - 4)))
+            var = tk.StringVar(value='—')
+            label = ttk.Label(grid, textvariable=var, width=24, foreground='#666666')
+            label.grid(row=i, column=2, sticky='w')
+            var.trace_add('write', lambda *a, v=var, w=label: w.configure(foreground=step_color(v.get())))
+            self.step[key] = var
         grid.columnconfigure(1, weight=1)
         status = ttk.Frame(parent)
         status.pack(fill='x', pady=6)
@@ -186,13 +218,56 @@ class NavPanel:
             ttk.Label(status, text=t(label), font=('DejaVu Sans', 10, 'bold')).grid(row=i, column=0, sticky='w')
             ttk.Label(status, textvariable=self.vars[key]).grid(row=i, column=1, sticky='w', padx=10)
         self.vars['motion'].set(t('tiltva'))
+        ttk.Label(parent, text=t('Navigációs napló'), font=('DejaVu Sans', 10, 'bold')).pack(anchor='w', pady=(6, 0))
+        self.logbox = tk.Text(parent, height=9, bg='#122338', fg='#d7e8f8', font=('DejaVu Sans Mono', 9), wrap='word')
+        self.logbox.pack(fill='both', expand=True, pady=4)
+        self.logbox.tag_configure('err', foreground='#ff8a80')
+        self.logbox.tag_configure('ok', foreground='#9be7a8')
+        log_dir = Path.home() / '.local/state/tron-control'
+        log_dir.mkdir(parents=True, exist_ok=True)
+        self.logfile = log_dir / ('navigation_' + time.strftime('%Y%m%d_%H%M%S') + '.log')
+        self.log(t('Navigációs napló: ') + str(self.logfile) + '\n')
 
     # ---- helpers
     def t(self, text):
         return tr(text, self.lang())
 
     def log(self, text):
-        self.app.emit('log', text)
+        """Thread-safe: timestamped line in the tab's own log, its log file and the main log."""
+        line = time.strftime('%H:%M:%S ') + text
+        if not line.endswith('\n'):
+            line += '\n'
+        self.app.emit('log', text if text.endswith('\n') else text + '\n')
+        def write():
+            tag = 'err' if ('HIBA' in text or 'ERROR' in text or 'FAILED' in text) else ('ok' if ('PASSED' in text or '●' in text) else '')
+            self.logbox.insert('end', line, tag)
+            self.logbox.see('end')
+            try:
+                with open(self.logfile, 'a', encoding='utf-8') as f:
+                    f.write(line)
+            except OSError:
+                pass
+        self.app.root.after(0, write)
+
+    def set_step(self, key, text, log=True):
+        """Thread-safe status next to a button; also logged."""
+        self.app.root.after(0, lambda: self.step[key].set(text))
+        if log:
+            self.log(self.t(STEP_NAMES[key]) + ': ' + text)
+
+    def run_step(self, key, fn):
+        """Run fn(ip) in the app's worker thread with visible status: … running, ● done, ! error."""
+        def work(ip):
+            self.set_step(key, self.t('… folyamatban'))
+            try:
+                result = fn(ip)
+            except Exception as ex:
+                self.set_step(key, '! ' + self.t('hiba – lásd a naplót'), log=False)
+                self.log('HIBA (' + self.t(STEP_NAMES[key]) + '): ' + str(ex))
+                raise
+            if result:
+                self.set_step(key, result)
+        self.app.task(work)
 
     def current_place(self):
         name = self.place.get()
@@ -242,14 +317,16 @@ class NavPanel:
     # ---- actions
     def deploy(self):
         def work(ip):
+            self.log(self.t('Másolás a robotra: tron_nav + híd, utána a híd tesztjei…'))
             data = deploy_archive()
             r = subprocess.run(self.app.ssh_args(ip, DEPLOY_REMOTE), input=data, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, timeout=120)
             text = (r.stdout + r.stderr).decode(errors='replace').strip()
             if r.returncode or 'ALL PASSED' not in text:
                 raise RuntimeError('Deploy / bridge tests: ' + text[-400:])
-            self.log('Navigáció frissítve a roboton; híd tesztjei: ' + text.splitlines()[-1] + '\n')
-        self.app.task(work)
+            self.log('Navigáció frissítve a roboton; híd tesztjei: ' + text.splitlines()[-1])
+            return '● ' + self.t('kész, tesztek OK') + time.strftime(' (%H:%M)')
+        self.run_step('deploy', work)
 
     def start_nav(self):
         if self.alive('nav'):
@@ -258,7 +335,10 @@ class NavPanel:
         place = self.current_place()
         if self.mode.get() == 'sim':
             self.spawn_logged('nav', ['bash', '-lc', sim_command(place)])
-            self.start_status()
+            self.set_step('nav', '… ' + self.t('indul (szimuláció)'))
+            self.nav_started = time.time()
+            self.app.root.after(3000, self.start_status)
+            self.app.root.after(1000, self.watch_nav)
             return
         if not place.get('real_robot'):
             messagebox.showerror('TRON Control', self.t('Ennek a helyszínnek a térképét nem a robot LiDAR-ja vette fel, ezért valódi robottal még nem használható. Előbb vegyél fel térképet a helyszínen.'))
@@ -278,10 +358,37 @@ class NavPanel:
                 raise RuntimeError(self.t('A térképezés (FAST-LIO) fut. Előbb állítsd le (⑥ a Robot fülön), mert a navigáció saját FAST-LIO-t indít.'))
             if 'LIDAR_OK' not in out:
                 raise RuntimeError(self.t('Nem fut a LiDAR a roboton. Robot fül: ② ROS központ, ③ LiDAR.'))
+            self.log(self.t('LiDAR fut, térképezés nem fut. Navigáció indítása: ') + robot_nav_command(place['id']))
             self.spawn_logged('nav', self.app.ssh_args(ip, robot_nav_command(place['id']), tty=True))
+            self.nav_started = time.time()
+            self.app.root.after(1000, self.watch_nav)
             time.sleep(8)
             self.app.root.after(0, self.start_status)
-        self.app.task(work)
+            return '… ' + self.t('indul, várj ~20 s')
+        self.run_step('nav', work)
+
+    def watch_nav(self):
+        """Follows the navigation process: ● when the localizer answers, ! if the process exits."""
+        p = self.procs.get('nav')
+        if p is None:
+            return
+        if p.poll() is not None:
+            if self.step['nav'].get().startswith('○'):
+                return
+            self.set_step('nav', '! ' + self.t('leállt (kód %s) – lásd a naplót') % p.returncode)
+            path = self.app.process_logs.get('nav_nav')
+            if path:
+                try:
+                    tail = open(path, 'rb').read()[-600:].decode(errors='replace')
+                    self.log('HIBA – a navigáció kimenetének vége:\n' + tail)
+                except OSError:
+                    pass
+            return
+        if self.got_loc and not self.step['nav'].get().startswith('●'):
+            self.set_step('nav', '● ' + self.t('fut') + ' (%d s)' % (time.time() - self.nav_started))
+        elif not self.got_loc and time.time() - self.nav_started > 60 and '60 s' not in self.step['nav'].get():
+            self.set_step('nav', '! ' + self.t('60 s után sincs válasz – lásd a naplót'))
+        self.app.root.after(1000, self.watch_nav)
 
     def start_status(self):
         if self.alive('status'):
@@ -309,7 +416,13 @@ class NavPanel:
     def on_status(self, d):
         kind = d.get('type')
         if kind == 'loc':
+            self.got_loc = True
+            was = self.localized
             self.localized = bool(d.get('localized'))
+            if self.localized and not was:
+                self.set_step('loc', '● ' + self.t('lokalizálva') + ' (%.2f)' % d.get('score', 0.0))
+            elif was and not self.localized:
+                self.set_step('loc', '! ' + self.t('elvesztette a helyzetét'))
             pose = d.get('pose')
             text = self.t('lokalizálva') if self.localized else self.t('nincs lokalizálva')
             text += '  (%.2f)' % d.get('score', 0.0)
@@ -318,7 +431,10 @@ class NavPanel:
             self.vars['loc'].set(text + '  ' + d.get('msg', ''))
         elif kind == 'goal':
             self.vars['goal'].set(d.get('status', '') + ('  ' + d['text'] if d.get('text') else ''))
+            self.log(self.t('Cél: ') + d.get('status', '') + (' ' + d['text'] if d.get('text') else ''))
         elif kind == 'guard':
+            if d.get('text', '') != self.vars['guard'].get():
+                self.log(self.t('Akadályfigyelő: ') + d.get('text', ''))
             self.vars['guard'].set(d.get('text', ''))
         elif kind in ('sim', 'info'):
             self.log('nav: ' + d.get('text', '') + '\n')
@@ -343,6 +459,7 @@ class NavPanel:
         config = NAV_DIR / 'rviz' / 'tron_nav.rviz'
         cmd = ros_env(master, own_ip) + 'exec ' + shlex.join(['rviz', '-d', str(config)])
         self.procs['rviz'] = subprocess.Popen(['bash', '-lc', cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.set_step('rviz', '↗ ' + self.t('megnyitva') + time.strftime(' (%H:%M)'))
         self.start_status()
 
     def global_localize(self):
@@ -350,6 +467,7 @@ class NavPanel:
             messagebox.showinfo('TRON Control', self.t('Előbb indítsd el a navigációt (②).'))
             return
         self.start_status()
+        self.set_step('loc', '… ' + self.t('keresés az egész térképen'))
         if not self.send('global'):
             self.app.root.after(1500, lambda: self.send('global'))
 
@@ -371,6 +489,7 @@ class NavPanel:
         ip = self.app.host()
         self.spawn_logged('bridge', self.app.ssh_args(ip, robot_bridge_command(place.get('fence', 3.0)), tty=True))
         self.vars['motion'].set(self.t('ENGEDÉLYEZVE') + '  (max 0,3 m/s, %g m)' % place.get('fence', 3.0))
+        self.set_step('motion', '● ' + self.t('ENGEDÉLYEZVE'))
         self.app.root.after(1000, self.watch_bridge)
 
     def watch_bridge(self):
@@ -378,14 +497,19 @@ class NavPanel:
             self.app.root.after(1000, self.watch_bridge)
         else:
             self.vars['motion'].set(self.t('tiltva'))
+            if self.step['motion'].get().startswith('●'):
+                self.set_step('motion', '○ ' + self.t('tiltva'))
 
     def stop_now(self):
         self.send('cancel')
         self.interrupt('bridge', wait=5)
         self.vars['motion'].set(self.t('tiltva'))
         self.log(self.t('ÁLLJ: cél törölve, mozgás tiltva.\n'))
+        if self.step['motion'].get().startswith('●'):
+            self.set_step('motion', '○ ' + self.t('tiltva (ÁLLJ)'))
 
     def stop_nav(self):
+        self.set_step('stop', '… ' + self.t('leállítás'))
         def work():
             self.send('cancel')
             self.interrupt('bridge', wait=5)
@@ -394,6 +518,9 @@ class NavPanel:
             if p and p.poll() is None:
                 p.terminate()
             self.app.root.after(0, lambda: [v.set(self.t('nem fut')) for v in self.vars.values()])
+            self.set_step('nav', '○ ' + self.t('leállítva'))
+            self.set_step('stop', '● ' + self.t('kész') + time.strftime(' (%H:%M)'))
+            self.got_loc = self.localized = False
         threading.Thread(target=work, daemon=True).start()
 
     def running(self):
