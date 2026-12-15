@@ -229,6 +229,11 @@ def test_turn_shaping_and_localization_gate():
     b.robot_status, b.status_time = 'WALK', time.monotonic()
     b.localized, b.loc_time = False, -1e9
     check(b.motion_allowed()[0] is False, 'no localization status -> no motion')
+    check(b.motion_allowed(check_localization=False)[0] is True,
+          'start-up walk-mode gate does not need the (not yet subscribed) localization topic')
+    b.robot_status = 'DAMPING'
+    check(b.motion_allowed(check_localization=False)[0] is False, 'walk-mode gate still refuses a sitting robot')
+    b.robot_status = 'WALK'
     b.localized, b.loc_time = False, time.monotonic()
     check(b.motion_allowed()[0] is False, 'localized=false -> no motion')
     b.localized, b.loc_time = True, time.monotonic()

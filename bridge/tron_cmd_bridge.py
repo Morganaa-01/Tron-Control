@@ -227,8 +227,11 @@ class Bridge:
             return
         self.log('<< ' + text[:500])
 
-    def motion_allowed(self):
-        """Motion only while the motion host reports a fresh, non-blocking status."""
+    def motion_allowed(self, check_localization=True):
+        """Motion only while the motion host reports a fresh, non-blocking status.
+
+        check_localization=False is only for the walk-mode request at start-up: the
+        localization topic is subscribed later (run_ros), and every twist is still gated on it."""
         with self.state_lock:
             status, age = self.robot_status, time.monotonic() - self.status_time
         if age > STATUS_MAX_AGE:
@@ -250,7 +253,7 @@ class Bridge:
                 self.log('FENCE: robot is %.2f m from the start (limit %.1f m) -> zero, motion locked'
                          % (distance, self.args.fence))
                 return False, 'outside the fence'
-        if self.args.require_localized:
+        if self.args.require_localized and check_localization:
             with self.state_lock:
                 loc, loc_age = self.localized, time.monotonic() - self.loc_time
             if loc_age > 2.0:
@@ -479,7 +482,7 @@ def main(argv=None):
             bridge.send_request('request_enable_odom', {'enable': True})
         if args.walk_mode_first and args.mode != 'listen':
             time.sleep(1.0)   # get a fresh status first
-            allowed, why = bridge.motion_allowed()
+            allowed, why = bridge.motion_allowed(check_localization=False)
             if bridge.ws is not None and (not allowed or bridge.robot_status != 'WALK'):
                 bridge.log('walk mode request skipped: robot is not walking (%s); nothing will move'
                            % (why or bridge.robot_status))
