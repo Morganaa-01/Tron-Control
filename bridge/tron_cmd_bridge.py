@@ -145,6 +145,10 @@ class MiniWebSocket:
             pass
 
 
+DRIFT_SPEED = 0.05     # m/s while the command is zero
+DRIFT_SECONDS = 2.0
+
+
 def clamp(value, limit):
     if value != value:  # NaN
         return 0.0
@@ -169,7 +173,10 @@ class Bridge:
         self.fence_origin = None   # odom x, y where the bridge started
         self.odom_xy, self.odom_time = (0.0, 0.0), -1e9
         self.fence_tripped = False
+        self.fence_radius = args.fence  # --fence-per-goal changes it for every new goal
         self.localized, self.loc_time = False, -1e9
+        self.drift_since = None    # monotonic time the robot started moving while we command zero
+        self.drift_warned = False
 
     def stamp(self):
         """Millisecond timestamp in the motion host's clock (it may differ from this computer)."""
@@ -207,9 +214,10 @@ class Bridge:
                     if self.fence_origin is None:
                         self.fence_origin = (float(position[0]), float(position[1]))
                         self.log('fence centre set at odom x=%.2f y=%.2f (radius %.1f m)'
-                                 % (self.fence_origin + (self.args.fence,)))
+                                 % (self.fence_origin + (self.fence_radius,)))
                     self.odom_xy = (float(position[0]), float(position[1]))
                     self.odom_time = now
+            self.check_drift(data.get('twist_linear'), now)
             if now - self.last_odom_log >= 0.5:
                 self.last_odom_log = now
                 self.log('odom: twist_linear=%s twist_angular=%s position=%s' % (
@@ -247,11 +255,13 @@ class Bridge:
             if origin is None or odom_age > STATUS_MAX_AGE:
                 return False, 'no fresh odometry for the fence'
             distance = math.hypot(xy[0] - origin[0], xy[1] - origin[1])
-            if distance > self.args.fence:
+            with self.state_lock:
+                radius = self.fence_radius
+            if distance > radius:
                 with self.state_lock:
                     self.fence_tripped = True
                 self.log('FENCE: robot is %.2f m from the start (limit %.1f m) -> zero, motion locked'
-                         % (distance, self.args.fence))
+                         % (distance, radius))
                 return False, 'outside the fence'
         if self.args.require_localized and check_localization:
             with self.state_lock:
@@ -261,6 +271,44 @@ class Bridge:
             if not loc:
                 return False, 'robot is not localized on the map'
         return True, ''
+
+    def check_drift(self, twist_linear, now):
+        """Warn when the robot rolls although we command zero: the LimX balance controller has lost
+        its zero calibration (fix: sit down, zero calibration, stand up). Only a warning; the
+        robot's own controller is in charge of standing still."""
+        if not isinstance(twist_linear, (list, tuple)) or len(twist_linear) < 2:
+            return
+        speed = math.hypot(float(twist_linear[0]), float(twist_linear[1]))
+        with self.state_lock:
+            commanding_zero = self.target == (0.0, 0.0) or now - self.last_cmd > self.args.timeout
+        if commanding_zero and speed > DRIFT_SPEED and self.robot_status == 'WALK':
+            if self.drift_since is None:
+                self.drift_since = now
+            elif now - self.drift_since > DRIFT_SECONDS and not self.drift_warned:
+                self.drift_warned = True
+                self.log('DRIFT: robot rolls at %.2f m/s although the command is zero -> sit it down, '
+                         'zero calibration, stand up again' % speed)
+        else:
+            self.drift_since = None
+            if speed < DRIFT_SPEED / 2:
+                self.drift_warned = False
+
+    def new_goal(self, goal_distance=None):
+        """--fence-per-goal: a new goal from the operator moves the fence to where the robot is now.
+
+        Radius = goal distance + --fence-margin, at least --fence, at most --fence-max (unknown
+        distance: --fence). A new goal is a deliberate human action, so it also clears a tripped fence."""
+        a = self.args
+        radius = a.fence if goal_distance is None else min(a.fence_max, max(a.fence, goal_distance + a.fence_margin))
+        with self.state_lock:
+            fresh = time.monotonic() - self.odom_time <= STATUS_MAX_AGE
+            self.fence_origin = self.odom_xy if fresh else None   # None: set by the next odometry message
+            self.fence_radius = radius
+            was_tripped, self.fence_tripped = self.fence_tripped, False
+        self.log('new goal%s: fence centre moved to the robot, radius %.1f m%s'
+                 % ('' if goal_distance is None else ' %.2f m away' % goal_distance, radius,
+                    ' (fence was tripped; cleared by the new goal)' if was_tripped else ''))
+        return radius
 
     def shape_speed(self, x):
         """The robot does not start below about 0.1-0.2 m/s: tiny commands become 0,
@@ -397,6 +445,23 @@ def run_ros(bridge):
                     bridge.log('localization: %s' % ('OK' if ok else 'LOST -> motion blocked'))
                 bridge.localized, bridge.loc_time = ok, time.monotonic()
         rospy.Subscriber(bridge.args.loc_topic, String, on_loc, queue_size=5)
+    if bridge.args.fence > 0 and bridge.args.fence_per_goal:
+        from geometry_msgs.msg import PoseWithCovarianceStamped
+        from move_base_msgs.msg import MoveBaseActionGoal
+        pose = {'xy': None, 't': -1e9}
+
+        def on_pose(msg):
+            pose['xy'] = (msg.pose.pose.position.x, msg.pose.pose.position.y)
+            pose['t'] = time.monotonic()
+
+        def on_goal(msg):
+            g = msg.goal.target_pose.pose.position
+            dist = None
+            if pose['xy'] is not None and time.monotonic() - pose['t'] < 5.0:
+                dist = math.hypot(g.x - pose['xy'][0], g.y - pose['xy'][1])
+            bridge.new_goal(dist)
+        rospy.Subscriber(bridge.args.pose_topic, PoseWithCovarianceStamped, on_pose, queue_size=2)
+        rospy.Subscriber('/move_base/goal', MoveBaseActionGoal, on_goal, queue_size=2)
     bridge.log('listening on %s; limits x<=%.2f m/s z<=%.2f rad/s, timeout %.2f s'
                % (bridge.args.topic, bridge.args.max_x, bridge.args.max_z, bridge.args.timeout))
     bridge.loop()
@@ -454,6 +519,12 @@ def main(argv=None):
     p.add_argument('--fence', type=float, default=0.0,
                    help='m: lock motion if the robot odometry gets farther than this from where the bridge '
                         'started (0 = off; turns on --odom)')
+    p.add_argument('--fence-per-goal', action='store_true',
+                   help='ros mode: every new /move_base/goal moves the fence centre to the robot and sets the '
+                        'radius to goal distance + --fence-margin (between --fence and --fence-max)')
+    p.add_argument('--fence-margin', type=float, default=1.5)
+    p.add_argument('--fence-max', type=float, default=8.0)
+    p.add_argument('--pose-topic', default='/tron/pose')
     p.add_argument('--walk-mode-first', action='store_true',
                    help='send request_walk_mode once before moving, only if the robot already reports WALK')
     p.add_argument('--verbose', action='store_true', help='also log zero commands')
@@ -467,6 +538,8 @@ def main(argv=None):
     args.deadband_z = min(abs(args.deadband_z), 0.1)
     args.min_z = min(abs(args.min_z), args.max_z)
     args.fence = max(0.0, args.fence)
+    args.fence_max = min(max(args.fence_max, args.fence), 15.0)
+    args.fence_margin = min(max(args.fence_margin, 0.5), 3.0)
     if args.fence > 0:
         args.odom = True
     args.rate = min(max(args.rate, 30.0), 50.0)  # LimX SDK guide 5.5.3.1: request_twist at >= 30 Hz
