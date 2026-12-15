@@ -153,10 +153,10 @@ Then `map_from_pcd.py` → `make_nav_map.py` with a keepout polygon → `places/
    Idea: remember the last good pose on the Dell and offer it at the next start.
 3. **Campus Heart**: real map and tests pending (ceremony on 2026-12-15, robot could not go there).
    `campus` place is a Gazebo map, sim only.
-4. **FOREIGN MOTION alarms 18:00:41 (1.02 m/s), 18:02:08 (0.78), 18:03:00 (0.70), 18:05:51 (0.60),
-   18:08:54 (0.78)** each followed by DRIFT, robot sat down/stood up after 18:03 and 18:06 – most
-   likely Morgana driving with the remote between goals; **not yet confirmed by her**. If not the
-   remote: zero calibration problem.
+4. ~~FOREIGN MOTION alarms 18:00–18:09~~ **resolved:** Morgana confirmed (18:29) she drove the robot
+   with the remote between goals; the alarms (and the DRIFT lines after them) are the intended
+   reaction, not a calibration fault. Her video `video_2026-12-15_18-11-52.mp4` (MSI, 2 min 11 s,
+   not in git) shows the robot remote-driven past chairs right after the test; the log has no goals then.
 5. Glass walls invisible to the LiDAR → keepout; check the V3 keepout polygon in RViz.
 6. Leftover FAST-LIO archives on the robot: `~/…/FAST_LIO/PCD/archived_scans_20261215_1523` (8.2 GB)
    and `_1552` (1.0 GB) – delete only with Morgana's OK.
