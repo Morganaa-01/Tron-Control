@@ -69,7 +69,12 @@ TEXTS_EN = {
     '60 s után sincs válasz – lásd a naplót': 'no answer after 60 s – see the log',
     'elvesztette a helyzetét': 'lost its position', 'megnyitva': 'opened', 'keresés az egész térképen': 'searching the whole map',
     'tiltva (ÁLLJ)': 'disabled (STOP)', 'leállítva': 'stopped', 'leállítás': 'stopping', 'kész': 'done',
-    'Cél: ': 'Goal: ', 'Akadályfigyelő: ': 'Obstacle guard: ',
+    'Cél: ': 'Goal: ',
+    'kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.': 'fence: the robot went too far, motion locked. New goal or ⑤ again.',
+    'kerítés – lezárva': 'fence – locked',
+    'A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.': 'The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.',
+    'gurul – kalibráld': 'rolling – recalibrate',
+    'kerítés: célonként, cél + 1,5 m, max 8 m': 'fence: per goal, goal + 1.5 m, max 8 m', 'Akadályfigyelő: ': 'Obstacle guard: ',
     '① Frissítés': '① Update', '② Navigáció': '② Navigation', '③ RViz': '③ RViz', '④ Helymeghatározás': '④ Localization',
     '⑤ Mozgás': '⑤ Motion', '⑥ Leállítás': '⑥ Stop',
 }
@@ -188,6 +193,7 @@ class NavPanel:
         self.tty = {}            # True: ssh -tt process (Ctrl-C goes through stdin to the robot)
         self.localized = False
         self.got_loc = False
+        self.bridge_log_pos = 0
         self.nav_started = 0.0
         self.vars = {k: tk.StringVar(value=self.t('nem fut')) for k in ('loc', 'goal', 'motion', 'guard')}
         t = self.t
@@ -504,18 +510,44 @@ class NavPanel:
             return
         place = self.current_place()
         ip = self.app.host()
+        self.bridge_log_pos = 0
         self.spawn_logged('bridge', self.app.ssh_args(ip, robot_bridge_command(place.get('fence', 3.0)), tty=True))
-        self.vars['motion'].set(self.t('ENGEDÉLYEZVE') + '  (max 0,3 m/s, %g m)' % place.get('fence', 3.0))
+        self.vars['motion'].set(self.t('ENGEDÉLYEZVE') + '  (max 0,3 m/s; ' + self.t('kerítés: célonként, cél + 1,5 m, max 8 m') + ')')
         self.set_step('motion', '● ' + self.t('ENGEDÉLYEZVE'))
         self.app.root.after(1000, self.watch_bridge)
 
     def watch_bridge(self):
         if self.alive('bridge'):
+            self.scan_bridge_log()
             self.app.root.after(1000, self.watch_bridge)
         else:
             self.vars['motion'].set(self.t('tiltva'))
             if self.step['motion'].get().startswith('●'):
                 self.set_step('motion', '○ ' + self.t('tiltva'))
+
+    def scan_bridge_log(self):
+        """Show the bridge's important events (fence, drift, blocked) in the tab."""
+        path = self.app.process_logs.get('nav_bridge')
+        if not path:
+            return
+        try:
+            with open(path, 'rb') as f:
+                f.seek(self.bridge_log_pos)
+                data = f.read().decode(errors='replace')
+                self.bridge_log_pos = f.tell()
+        except OSError:
+            return
+        for line in data.splitlines():
+            if 'FENCE' in line:
+                self.log('HIBA – ' + self.t('kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.'))
+                self.set_step('motion', '! ' + self.t('kerítés – lezárva'), log=False)
+            elif 'DRIFT' in line:
+                self.log('HIBA – ' + self.t('A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.'))
+                self.set_step('motion', '! ' + self.t('gurul – kalibráld'), log=False)
+            elif 'new goal' in line:
+                self.log(line.split(' ', 1)[-1])
+                if self.step['motion'].get().startswith('!'):
+                    self.set_step('motion', '● ' + self.t('ENGEDÉLYEZVE'), log=False)
 
     def stop_now(self):
         self.send('cancel')

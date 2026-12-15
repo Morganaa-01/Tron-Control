@@ -1,7 +1,7 @@
-TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.5.9)
+TRON1 • A→B NAVIGÁCIÓ BEMUTATÓ — lépésről lépésre (TRON Control 1.6.0)
 =====================================================================
 
-Kell hozzá: Dell laptop TRON Control 1.5.9-cal, a robot, a távirányító, egy segítő.
+Kell hozzá: Dell laptop TRON Control 1.6.0-cal, a robot, a távirányító, egy segítő.
 A Dell a robot Wi-Fi-jén (TRON1_..._5G). Claude nem kell hozzá.
 
 GOMBOK SZÍNE (1.5.9): sárga = folyamatban, zöld = kész / fut, piros = hiba (ilyenkor nézd
@@ -12,14 +12,15 @@ BIZTONSÁG — mindig így
   • A robot mozgását CSAK a ⑤ Mozgás engedélyezése gomb teszi lehetővé.
     Előtte a robot semmilyen navigációs parancsra nem mozdul.
   • A piros ■ ÁLLJ gomb törli a célt és letiltja a mozgást (a híd nullát küld).
-  • Végig bekapcsolt védelmek: max 0,3 m/s; 3 m-es kerítés az engedélyezés helyétől;
+  • Végig bekapcsolt védelmek: max 0,3 m/s; kerítés: minden új célnál a robot helyétől
+    számítva (cél távolsága + 1,5 m, legfeljebb 8 m) — egymás után több cél is kiadható;
     csak WALK módban és csak lokalizálva mozog; akadályfigyelő (megáll a tárgy előtt);
     virtuális falak (a tervező nem tervez rajtuk át); 0,3 s-os időkorlát (ha a kapcsolat
     megszakad, a robot megáll).
   • Az első bemutató előtt próbáld végig ugyanitt, kis távolsággal (1–2 m).
 
 0. FELKÉSZÜLÉS (egyszer, előző nap)
-  a) Dell: TRON Control 1.5.9 telepítése:  cd <repo mappa> && bash install.sh
+  a) Dell: TRON Control 1.6.0 telepítése:  cd <repo mappa> && bash install.sh
   b) TRON Control → Robot fül → ⚿ SSH beállítása (ha még nem volt), ① Kapcsolat ellenőrzése.
   c) Navigáció fül → ① Navigáció frissítése a roboton.
      A naplóban: „Navigáció frissítve a roboton; híd tesztjei: RESULT ALL PASSED”.
@@ -60,15 +61,19 @@ BIZTONSÁG — mindig így
  10. Akadály bemutatása: valaki tegyen le egy dobozt (min. 15 cm magas) az útvonalra,
      legalább 1,5 m-re a robot elé. A robot megáll / kikerüli, az útvonal átrajzolódik.
      Embert ne küldj a robot elé.
- 11. Újabb cél: ismét 2D Nav Goal. A kerítés (3 m) miatt messzebbre nem megy:
-     hosszabb úthoz ■ ÁLLJ, a robotot vezesd a távirányítóval az új kezdőpontra
-     (vagy add meg újra az A pontot), majd ⑤ újra.
+ 11. Újabb cél: ismét 2D Nav Goal (a megérkezés után vagy menet közben is). A kerítés
+     minden új célnál a robothoz igazodik, ezért nem kell ⑤-öt újra nyomni.
+     Helyben fordulásnál (cél a robot mögött) előbb megfordul, aztán indul.
 
 5. BEFEJEZÉS
  12. ■ ÁLLJ (mozgás tiltva) → a segítő leülteti a robotot (távirányító).
  13. ⑥ Navigáció leállítása → Robot fül: LiDAR leállítása → ablak bezárása.
 
 HIBAELHÁRÍTÁS
+  • A robot magától lassan gurul, pedig nincs cél (a Navigáció fülön „! gurul – kalibráld”):
+    elmászott a robot nullpontja (főleg fordulások után). ■ ÁLLJ → a távirányítóval ültesd le
+    → zero kalibráció → állítsd fel újra (L1+△) → ⑤ újra. A bemutató ELŐTT is érdemes egyszer
+    így kalibrálni.
   • „Nem fut a LiDAR a roboton”: Robot fül ② és ③, várj a zöld állapotra.
   • „A térképezés (FAST-LIO) fut”: Robot fül ⑥ Leállítás és mentés, majd újra ②.
   • „nincs lokalizálva”: 2D Pose Estimate pontosabban (a nyíl a robot orrának irányába).
