@@ -70,6 +70,9 @@ TEXTS_EN = {
     'elvesztette a helyzetét': 'lost its position', 'megnyitva': 'opened', 'keresés az egész térképen': 'searching the whole map',
     'tiltva (ÁLLJ)': 'disabled (STOP)', 'leállítva': 'stopped', 'leállítás': 'stopping', 'kész': 'done',
     'Cél: ': 'Goal: ',
+    'Roboton visszamaradt navigáció: ': 'Navigation left on the robot: ',
+    'Roboton visszamaradt navigáció: nincs': 'Navigation left on the robot: none',
+    'a robot ellenőrzése nem sikerült: ': 'could not check the robot: ',
     'kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.': 'fence: the robot went too far, motion locked. New goal or ⑤ again.',
     'kerítés – lezárva': 'fence – locked',
     'A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.': 'The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.',
@@ -156,6 +159,13 @@ DEPLOY_REMOTE = ('set -e; tmp=$(mktemp -d); tar xzf - -C "$tmp"; mkdir -p ~/tron
                  'chmod +x ~/tron_ws/tron_nav/scripts/*.py ~/tron_ws/tron_nav/tools/*.sh ~/tron_ws/tron_nav/tools/*.py; '
                  'cd ~/tron_bridge && python3 test_bridge.py 2>&1 | tail -1')
 
+
+# Stops only our own navigation on the robot (bridge, tron_nav launch and its nodes).
+NAV_CLEANUP = ('pkill -INT -f "[t]ron_cmd_bridge.py" ; pkill -INT -f "[t]ron_nav.launch" ; sleep 4 ; '
+               'pkill -f "[s]tart_nav.sh|[s]tart_bridge.sh|[t]ron_ws/tron_nav/scripts|[t]ron_nav/places/.*/nav.yaml|'
+               '__name:=move_base|[t]ee .*tron_nav_logs" ; sleep 1 ; '
+               'if pgrep -f "[t]ron_nav.launch|__name:=move_base|[t]ron_cmd_bridge" >/dev/null; then echo STILL_RUNNING; '
+               'else echo CLEAN; fi')
 
 STEP_KEYS = ('deploy', 'nav', 'rviz', 'loc', 'motion', 'stop')
 STEP_NAMES = {'deploy': '① Frissítés', 'nav': '② Navigáció', 'rviz': '③ RViz', 'loc': '④ Helymeghatározás',
@@ -563,6 +573,7 @@ class NavPanel:
             self.send('cancel')
             self.interrupt('bridge', wait=5)
             self.interrupt('nav', wait=20)
+            self.cleanup_robot()
             p = self.procs.get('status')
             if p and p.poll() is None:
                 p.terminate()
@@ -571,6 +582,19 @@ class NavPanel:
             self.set_step('stop', '● ' + self.t('kész') + time.strftime(' (%H:%M)'))
             self.got_loc = self.localized = False
         threading.Thread(target=work, daemon=True).start()
+
+    def cleanup_robot(self):
+        """Make sure nothing of OUR navigation is left on the robot (e.g. when the ROS master
+        stopped first, roslaunch can be orphaned). Only tron_nav / tron_bridge processes."""
+        if self.mode.get() == 'sim':
+            return
+        try:
+            ip = self.app.host()
+            out = self.app.remote(ip, NAV_CLEANUP, timeout=30)
+            self.log(self.t('Roboton visszamaradt navigáció: ') + (out or '').strip().splitlines()[-1]
+                     if (out or '').strip() else self.t('Roboton visszamaradt navigáció: nincs'))
+        except Exception as ex:
+            self.log('HIBA – ' + self.t('a robot ellenőrzése nem sikerült: ') + str(ex))
 
     def running(self):
         return self.alive('nav') or self.alive('bridge')

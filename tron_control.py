@@ -181,6 +181,7 @@ from nav_panel import TEXTS_EN as _NAV_TEXTS
 # short status words (nincs, tiltva, ...) stay out: they would be replaced inside other log lines
 TRANSLATIONS.update({k: v for k, v in _NAV_TEXTS.items() if len(k) > 12})
 TRANSLATIONS['A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.']='Navigation is running. First: Navigation tab → ⑥ Stop navigation.'
+TRANSLATIONS['A navigáció fut. Leállítsam most (⑥)? Utána zárd be újra az ablakot.']='Navigation is running. Stop it now (⑥)? Then close the window again.'
 REVERSE = {v:k for k,v in TRANSLATIONS.items()}
 
 def tr(text):
@@ -1589,7 +1590,8 @@ class App:
         if self.sim_process and self.sim_process.poll() is None:
             messagebox.showinfo('Gazebo',tr('Előbb állítsd le a szimulációt a Gazebo fülön.'));return
         if self.nav.running():
-            messagebox.showinfo(tr('Még futnak folyamatok'), tr('A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.'))
+            if messagebox.askyesno(tr('Még futnak folyamatok'), tr('A navigáció fut. Leállítsam most (⑥)? Utána zárd be újra az ablakot.')):
+                self.nav.stop_nav()
             return
         if self.busy or any((p.poll() is None for p in self.processes.values())):
             messagebox.showinfo(tr('Még futnak folyamatok'), tr('Az ablakot nyitva tartom. Előbb mentsd a térképet. A ROS/LiDAR folyamatok leállításához használd a lenti lehetőséget.'))
