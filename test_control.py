@@ -102,8 +102,14 @@ class ChunkTests(ValidationTests):
             self.assertEqual(xml[0].tag,'include')
             (root/'PCD/scans_1.pcd').write_bytes(b'preserve')
             r=self.run_script(control.PREPARE_CHUNKS,root,root/'PCD/other')
-            self.assertNotEqual(r.returncode,0)
-            self.assertEqual((root/'PCD/scans_1.pcd').read_bytes(),b'preserve')
+            # since 1.6.0 a leftover is archived (moved, never deleted) instead of blocking mapping
+            self.assertEqual(r.returncode,0,r.stderr)
+            self.assertFalse((root/'PCD/scans_1.pcd').exists())
+            kept=list((root/'PCD').glob('archived_scans_*/scans_1.pcd'))
+            self.assertEqual(len(kept),1)
+            self.assertEqual(kept[0].read_bytes(),b'preserve')
+            r=self.run_script(control.PREPARE_CHUNKS,root,dest)
+            self.assertNotEqual(r.returncode,0)          # an existing recording folder is never reused
     def test_single_file_mode_finalize_and_list(self):
         import json
         with tempfile.TemporaryDirectory() as d:
