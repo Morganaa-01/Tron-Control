@@ -67,6 +67,15 @@ class Commands(unittest.TestCase):
         self.assertFalse(any('__pycache__' in n for n in names))
 
 
+class SelfMatch(unittest.TestCase):
+    def test_mapping_check_does_not_match_itself(self):
+        # pgrep -f sees the ssh/bash command line that contains the check itself
+        import subprocess, shutil
+        source = (HERE / 'nav_panel.py').read_text(encoding='utf-8')
+        self.assertIn('pgrep -f "[l]aserMapping"', source)
+        self.assertNotIn('pgrep -f laserMapping', source)
+
+
 class Translations(unittest.TestCase):
     def test_every_button_text_has_english(self):
         source = (HERE / 'nav_panel.py').read_text(encoding='utf-8')

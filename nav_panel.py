@@ -157,6 +157,21 @@ STEP_NAMES = {'deploy': '① Frissítés', 'nav': '② Navigáció', 'rviz': '�
               'motion': '⑤ Mozgás', 'stop': '⑥ Leállítás'}
 
 
+STATE_STYLES = {'…': 'Busy.TButton', '●': 'Done.TButton', '!': 'Error.TButton', '↗': 'Done.TButton'}
+
+
+def setup_button_styles(style):
+    """Buttons show their own state: amber = running, green = done/running OK, red = error."""
+    for name, bg, active in (('Busy.TButton', '#ffd54f', '#ffca28'), ('Done.TButton', '#a5d6a7', '#81c784'),
+                             ('Error.TButton', '#ef9a9a', '#e57373')):
+        style.configure(name, background=bg, font=('DejaVu Sans', 10, 'bold'), padding=8)
+        style.map(name, background=[('active', active), ('pressed', active)])
+
+
+def button_style(text):
+    return STATE_STYLES.get(text[:1], 'TButton')
+
+
 def step_color(text):
     return {'●': '#16803c', '…': '#946200', '!': '#c62828', '↗': '#173b66'}.get(text[:1], '#666666')
 
@@ -201,7 +216,8 @@ class NavPanel:
         ]
         self.step = {}
         for i, ((title, desc, action), key) in enumerate(zip(rows, STEP_KEYS)):
-            ttk.Button(grid, text=t(title), command=action, width=34).grid(row=i, column=0, sticky='ew', pady=3)
+            button = ttk.Button(grid, text=t(title), command=action, width=34)
+            button.grid(row=i, column=0, sticky='ew', pady=3)
             desc_label = ttk.Label(grid, text=t(desc), wraplength=420)
             desc_label.grid(row=i, column=1, sticky='ew', padx=12)
             # responsive: the description wraps to the space it really has
@@ -209,7 +225,8 @@ class NavPanel:
             var = tk.StringVar(value='—')
             label = ttk.Label(grid, textvariable=var, width=24, foreground='#666666')
             label.grid(row=i, column=2, sticky='w')
-            var.trace_add('write', lambda *a, v=var, w=label: w.configure(foreground=step_color(v.get())))
+            var.trace_add('write', lambda *a, v=var, w=label, b=button: (w.configure(foreground=step_color(v.get())),
+                                                                       b.configure(style=button_style(v.get()))))
             self.step[key] = var
         grid.columnconfigure(1, weight=1)
         status = ttk.Frame(parent)
@@ -351,7 +368,7 @@ class NavPanel:
         def work(ip):
             check = ('source ' + shlex.quote('/home/guest/catkin_ws/devel_isolated/setup.bash') +
                      ' && export ROS_MASTER_URI=http://' + ip + ':11311 && '
-                     'if pgrep -f laserMapping >/dev/null; then echo MAPPING; fi; '
+                     'if pgrep -f "[l]aserMapping" >/dev/null; then echo MAPPING; fi; '
                      'timeout 6 rostopic echo -n1 /livox/imu/header/seq >/dev/null 2>&1 && echo LIDAR_OK || echo NO_LIDAR')
             out = self.app.remote(ip, check, timeout=25)
             if 'MAPPING' in out:

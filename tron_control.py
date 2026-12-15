@@ -447,6 +447,8 @@ class App:
         style.configure('TButton', font=('DejaVu Sans', 10), padding=8)
         style.configure('Title.TLabel', font=('DejaVu Sans', 23, 'bold'), foreground='#173b66')
         style.configure('Sub.TLabel', foreground='#4b6278')
+        from nav_panel import setup_button_styles, button_style
+        setup_button_styles(style)
         ttk.Label(root, text=version_banner(), font=('DejaVu Sans', 11, 'bold'), padding=(16, 8)).pack(anchor='w')
         tabs=ttk.Notebook(root)
         tabs.pack(fill='both',expand=True)
@@ -497,7 +499,9 @@ class App:
             self.status[key] = var
             label = ttk.Label(grid, textvariable=var, width=25, foreground='#666666')
             label.grid(row=i, column=2, sticky='w')
-            var.trace_add('write', lambda *args, v=var, w=label: w.configure(foreground=status_color(v.get())))
+            # the button itself shows its state too (amber running, green OK, red error)
+            var.trace_add('write', lambda *args, v=var, w=label, b=btn: (w.configure(foreground=status_color(v.get())),
+                                                                         b.configure(style=button_style(v.get()))))
             if key in ('core', 'lidar', 'mapping'):
                 ttk.Button(grid, text=tr('▣ Napló'), command=lambda k=key: self.open_process_terminal(k)).grid(row=i, column=3, padx=4)
         grid.columnconfigure(1, weight=1)
