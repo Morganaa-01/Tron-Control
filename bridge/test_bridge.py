@@ -266,6 +266,52 @@ def test_fence():
     check(all(m['data']['x'] == 0 for m in twists(server)), 'with --fence but no odometry nothing moves')
 
 
+def test_fence_per_goal():
+    import argparse
+    b = tb.Bridge.__new__(tb.Bridge)
+    b.args = argparse.Namespace(fence=3.0, fence_max=8.0, fence_margin=1.5, require_localized=False, log='')
+    b.log_file = None
+    b.state_lock = threading.Lock()
+    b.robot_status, b.status_time = 'WALK', time.monotonic()
+    b.odom_xy, b.odom_time = (5.0, 0.0), time.monotonic()
+    b.fence_origin, b.fence_radius, b.fence_tripped = (0.0, 0.0), 3.0, True
+    check(b.motion_allowed()[0] is False, 'tripped fence blocks motion')
+    r = b.new_goal(4.0)
+    check(abs(r - 5.5) < 1e-9 and b.fence_origin == (5.0, 0.0) and not b.fence_tripped,
+          'new goal 4 m away: fence moves to the robot, radius 5.5 m, trip cleared')
+    check(b.motion_allowed()[0] is True, 'motion allowed again after the new goal')
+    check(b.new_goal(20.0) == 8.0, 'radius capped at --fence-max')
+    check(b.new_goal(0.5) == 3.0, 'radius at least --fence')
+    check(b.new_goal(None) == 3.0, 'unknown goal distance -> --fence')
+    b.odom_xy = (14.0, 0.0)   # drifted 9 m from the centre at radius 3 m
+    check(b.motion_allowed()[0] is False and b.fence_tripped, 'leaving the new fence still trips it')
+    b.odom_time = -1e9
+    b.new_goal(2.0)
+    check(b.fence_origin is None, 'stale odometry: centre waits for the next odometry message')
+    check(b.motion_allowed()[0] is False, 'no fence centre -> no motion')
+
+
+def test_drift_warning():
+    import argparse
+    b = tb.Bridge.__new__(tb.Bridge)
+    b.args = argparse.Namespace(timeout=0.3)
+    b.log_file = None
+    b.state_lock = threading.Lock()
+    b.robot_status = 'WALK'
+    b.target, b.last_cmd = (0.0, 0.0), 0.0
+    b.drift_since, b.drift_warned = None, False
+    lines = []
+    b.log = lines.append
+    for k in range(10):
+        b.check_drift([0.08, 0.0, 0.0], 100.0 + 0.5 * k)
+    check(any('DRIFT' in l for l in lines) and len(lines) == 1, 'drift while commanding zero is reported once')
+    lines.clear(); b.drift_since, b.drift_warned = None, False
+    b.target, b.last_cmd = (0.3, 0.0), 200.0
+    for k in range(10):
+        b.check_drift([0.3, 0.0, 0.0], 200.0 + 0.05 * k)
+    check(not lines, 'moving on command is not drift')
+
+
 def test_dry_run():
     r = subprocess.run([sys.executable, os.path.join(HERE, 'tron_cmd_bridge.py'), 'pulse', '--pulse', '0.1', '0', '0.5',
                         '--dry-run', '--host', '127.0.0.1', '--port', '9', '--log', ''],
@@ -287,6 +333,8 @@ if __name__ == '__main__':
     test_walk_mode_and_odom()
     test_speed_shaping()
     test_fence()
+    test_fence_per_goal()
+    test_drift_warning()
     test_dry_run()
     test_refused_pulse_length()
     print('RESULT', 'FAILED' if check.failed else 'ALL PASSED')
