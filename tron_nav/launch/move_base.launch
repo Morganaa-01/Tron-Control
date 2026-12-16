@@ -1,4 +1,5 @@
 <launch>
+  <arg name="mode" default="normal"/>  <!-- normal | tight (szűk mód); TRON Control can switch it while running -->
   <node pkg="move_base" type="move_base" name="move_base" output="screen" clear_params="true">
     <rosparam file="$(find tron_nav)/params/costmap_common.yaml" command="load" ns="global_costmap"/>
     <rosparam file="$(find tron_nav)/params/costmap_common.yaml" command="load" ns="local_costmap"/>
@@ -11,4 +12,8 @@
   <node pkg="tron_nav" type="tron_scan_memory.py" name="tron_scan_memory" output="screen"/>
   <!-- last safety layer: cuts forward motion / turning when the footprint + 5 cm would touch something -->
   <node pkg="tron_nav" type="tron_guard.py" name="tron_guard" output="screen"/>
+  <!-- 1.6.3: Normál / Szűk mode switch (move_base dynamic_reconfigure + guard limits) -->
+  <node pkg="tron_nav" type="tron_mode.py" name="tron_mode" output="screen">
+    <param name="mode" value="$(arg mode)"/>
+  </node>
 </launch>

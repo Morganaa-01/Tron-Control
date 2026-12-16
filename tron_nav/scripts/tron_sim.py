@@ -157,7 +157,7 @@ class Sim:
             return 0.0, 0.0
         x = 0.0 if abs(x) < self.deadband_x else math.copysign(min(max(abs(x), self.min_x), self.max_x), x)
         z = 0.0 if abs(z) < 0.02 else math.copysign(min(max(abs(z), self.min_z), self.max_z), z)
-        return max(x, 0.0), z                              # forward only, like the nav config
+        return x, z         # 1.6.3: backwards too (only tron_guard backs out; the planner has min_vel_x 0)
 
     def colliding(self, pose):
         fx, fy = self.footprint

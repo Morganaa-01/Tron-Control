@@ -11,6 +11,8 @@ stdin commands (one per line):
   init X Y YAW_DEG [SIGMA_XY SIGMA_YAW_DEG]
                       initial pose (same as RViz 2D Pose Estimate); with sigmas the localizer
                       searches only +-2 sigma (TRON Control "Kezdopont": 0.15 m, 7.5 deg)
+  mode normal|tight   navigation mode (1.6.3, /tron/nav_mode, latched); the answer comes as
+                      {"type": "mode", "mode": ..., "ok": ..., "msg": ...}
 """
 import json
 import math
@@ -146,6 +148,15 @@ def main():
     rospy.Subscriber('/tron/loc_status', String, on_loc, queue_size=5)
     rospy.Subscriber('/tron/guard', String, lambda m: out({'type': 'guard', 'text': m.data}), queue_size=5)
     rospy.Subscriber('/tron_sim/events', String, lambda m: out({'type': 'sim', 'text': m.data}), queue_size=5)
+
+    def on_mode_state(m):
+        try:
+            d = json.loads(m.data)
+        except ValueError:
+            return
+        d['type'] = 'mode'
+        out(d)
+    rospy.Subscriber('/tron/nav_mode_state', String, on_mode_state, queue_size=2)
     rospy.Subscriber('/move_base/status', GoalStatusArray, on_status, queue_size=2)
     live = Live()
 
@@ -203,6 +214,7 @@ def main():
     cancel = rospy.Publisher('/move_base/cancel', GoalID, queue_size=1)
     glob = rospy.Publisher('/tron/global_localize', Empty, queue_size=1)
     init = rospy.Publisher('/initialpose', PoseWithCovarianceStamped, queue_size=1)
+    mode_pub = rospy.Publisher('/tron/nav_mode', String, queue_size=1, latch=True)
     out({'type': 'ready'})
     for line in sys.stdin:
         parts = line.split()
@@ -214,6 +226,9 @@ def main():
         elif parts[0] == 'global':
             if send(glob, Empty()):
                 out({'type': 'info', 'text': 'global localization requested'})
+        elif parts[0] == 'mode' and len(parts) == 2 and parts[1] in ('normal', 'tight'):
+            if send(mode_pub, String(parts[1])):
+                out({'type': 'info', 'text': 'mode %s requested' % parts[1]})
         elif parts[0] == 'init' and len(parts) in (4, 6):
             try:
                 p = init_message(*[float(v) for v in parts[1:]])

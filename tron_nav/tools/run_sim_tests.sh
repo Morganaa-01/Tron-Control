@@ -36,12 +36,21 @@ run_case person_steps_in    0.0 0.0 0     2.9 0.6   --box-ahead 1.0 3 --box-size
 run_case narrow_gap         0.0 0.0 0     2.9 0.6   --box 1.6 0.15 0 --may-stop
 run_case turn_back          2.9 0.6 180   0.3 0.0
 run_case goal_in_keepout    0.0 0.0 0     -4.0 -2.0 --may-stop
+# 1.6.3: narrow lane like the lockers + chairs of 2026-12-16 (~0.85 m free), slalom between boxes,
+# and backing out of a niche where the robot can neither go ahead nor turn. Szűk mód keeps >= 0.08 m.
+LANE="2.6 0.35 0.45  3.2 0.50 0.45  3.8 0.70 0.45"
+run_case lane_chairs_normal 1.2 0.3 15    4.3 1.4   --boxes $LANE --may-stop
+run_case lane_chairs_tight  1.2 0.3 15    4.3 1.4   --boxes $LANE --mode tight --min-clear 0.08
+SLALOM="5.4 1.0 0.4  6.2 1.85 0.4  7.0 1.1 0.4"
+run_case slalom_normal      4.6 1.3 0     7.6 1.5   --boxes $SLALOM --may-stop
+run_case slalom_tight       4.6 1.3 0     7.6 1.5   --boxes $SLALOM --mode tight --min-clear 0.08
+run_case backout_niche      3.0 1.15 90   1.5 0.3   --boxes 2.5 1.2 0.3  3.5 1.2 0.3 --mode tight --min-clear 0.08
 echo "results: $OUT/sim_results.jsonl"
 python3 - "$OUT/sim_results.jsonl" <<'PY'
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 for r in rows:
-    print('%-20s %-10s pass=%-5s clear=%s coll=%d t=%s' % (r['name'], r.get('result'), r.get('pass'),
-          r.get('min_clearance_m'), len(r.get('collisions', [])), r.get('time_s')))
+    print('%-20s %-6s %-10s pass=%-5s clear=%s coll=%d back=%s t=%s' % (r['name'], r.get('mode', ''), r.get('result'),
+          r.get('pass'), r.get('min_clearance_m'), len(r.get('collisions', [])), r.get('backouts'), r.get('time_s')))
 print('PASSED %d / %d' % (sum(1 for r in rows if r.get('pass')), len(rows)))
 PY

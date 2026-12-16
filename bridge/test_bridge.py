@@ -314,6 +314,18 @@ def test_drift_warning():
     check(not lines, 'moving on command is not drift')
 
 
+def test_battery_low():
+    b = tb.Bridge.__new__(tb.Bridge)
+    lines = []
+    b.log = lines.append
+    for v in ('80', 60, '26', '25', 24, '22', '20', 19, None, 'x'):
+        b.check_battery(v)
+    check(len(lines) == 2 and '25%' in lines[0] and '20%' in lines[1], 'battery warned once at 25 % and once at 20 %')
+    b.check_battery(95)
+    b.check_battery(25)
+    check(len(lines) == 3, 'a new battery re-arms the warning')
+
+
 def test_foreign_motion():
     import argparse
     b = tb.Bridge.__new__(tb.Bridge)
@@ -380,6 +392,7 @@ if __name__ == '__main__':
     test_fence_per_goal()
     test_drift_warning()
     test_foreign_motion()
+    test_battery_low()
     test_foreign_motion_live()
     test_dry_run()
     test_refused_pulse_length()

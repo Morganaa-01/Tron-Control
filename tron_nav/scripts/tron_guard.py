@@ -21,6 +21,13 @@
   rotations, below what a wheel-foot robot reacts to). If the global path 0.7 m ahead lies more
   than 60 deg off the heading, the guard turns the robot IN PLACE (x = 0, |z| = turn_speed) until
   it is within 25 deg. It never adds forward motion.
+* 1.6.3 - modes: /tron/nav_mode "normal" | "tight" (nav_modes.py) switches margin, front reach,
+  front band and arc look-ahead while running (TRON Control "Normál / Szűk" switch).
+* 1.6.3 - back out: when forward motion AND turning have both been blocked for ~backout_wait~ s
+  while the planner still commands, and nothing is behind the robot (footprint + margin moved back
+  ~backout_dist~ + 0.1 m, live scan and blind-zone memory), the robot backs ~backout_dist~ straight at
+  the robot's minimum speed, then the planner tries again. At most ~backout_max~ times per goal
+  attempt (until it moves forward again); never when the rear is not clear.
 """
 import math
 
@@ -31,6 +38,11 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Path
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
+
+import os as _os
+import sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import nav_modes  # noqa: E402
 
 
 def in_rect(pts, rect):
@@ -96,6 +108,16 @@ class Guard:
         self.tf_buf = tf2_ros.Buffer()
         tf2_ros.TransformListener(self.tf_buf)
         self.plan_frame = rospy.get_param('~plan_frame', 'map')
+        self.mode = 'normal'
+        self.backout_enabled = rospy.get_param('~backout', True)
+        self.backout_wait = rospy.get_param('~backout_wait', 3.0)
+        self.backout_dist = rospy.get_param('~backout_dist', 0.25)
+        self.backout_speed = rospy.get_param('~backout_speed', 0.3)   # the robot's real minimum
+        self.backout_max = rospy.get_param('~backout_max', 2)
+        self.backouts = 0
+        self.backout_until = 0.0
+        self.stuck_since = None
+        rospy.Subscriber('/tron/nav_mode', String, self.on_mode, queue_size=2)
         rospy.Subscriber('/move_base/GlobalPlanner/plan', Path, self.on_plan, queue_size=1)
         self.pub = rospy.Publisher('/cmd_vel', Twist, queue_size=1)
         self.pub_ev = rospy.Publisher('/tron/guard', String, queue_size=5, latch=True)
@@ -104,6 +126,18 @@ class Guard:
         rospy.Subscriber(rospy.get_param('~scan', '/tron/scan_obs'), LaserScan, self.on_scan, queue_size=1)
         rospy.Subscriber('/cmd_vel_nav', Twist, self.on_cmd, queue_size=1)
         rospy.Timer(rospy.Duration(0.05), self.tick)
+
+    def on_mode(self, m):
+        mode = m.data.strip()
+        try:
+            params = nav_modes.guard_params(mode)
+        except ValueError as ex:
+            rospy.logwarn('tron_guard: %s', ex)
+            return
+        for k, v in params.items():
+            setattr(self, k, v)
+        self.mode = mode
+        self.pub_ev.publish(String('mode %s: margin %.2f m, front %.2f m' % (mode, self.margin, self.front_reach)))
 
     def on_scan(self, m):
         r = np.asarray(m.ranges, dtype=np.float64)
@@ -215,11 +249,46 @@ class Guard:
         something (seen now or remembered in the blind zone)."""
         return arc_hits(self.points(), 0.0, wz, self.turn_s, self.rect())
 
+    def rear_clear(self):
+        """Backing straight by backout_dist (+0.1 m) would touch nothing seen or remembered."""
+        if self.scan_xy is None:
+            return False
+        seconds = (self.backout_dist + 0.1) / self.backout_speed
+        return not arc_hits(self.points(), -self.backout_speed, 0.0, seconds, self.rect())
+
+    def backout_step(self, now, out, why):
+        """Back-out state machine. Returns (out, why) to publish; may start/continue/stop backing."""
+        if now < self.backout_until:
+            if self.rear_clear():
+                out.linear.x, out.angular.z = -self.backout_speed, 0.0
+                return out, 'backing out'
+            self.backout_until = 0.0
+            self.pub_ev.publish(String('BACK OUT stopped: something behind'))
+            return out, (why + ', ' if why else '') + 'nothing free behind'
+        # blocked ahead or blocked from turning, and nothing else left to do (no stale data)
+        fully_blocked = bool(why) and out.linear.x == 0.0 and out.angular.z == 0.0 and 'no fresh' not in why
+        if not fully_blocked:
+            if out.linear.x > 0.0:
+                self.backouts = 0               # it moves again: a new attempt may back out again
+            self.stuck_since = None
+            return out, why
+        if self.stuck_since is None:
+            self.stuck_since = now
+        if (self.backout_enabled and now - self.stuck_since > self.backout_wait
+                and self.backouts < self.backout_max and self.rear_clear()):
+            self.backouts += 1
+            self.stuck_since = None
+            self.backout_until = now + self.backout_dist / self.backout_speed
+            self.pub_ev.publish(String('BACK OUT %.2f m (%d/%d)' % (self.backout_dist, self.backouts, self.backout_max)))
+            out.linear.x, out.angular.z = -self.backout_speed, 0.0
+            return out, 'backing out'
+        return out, why
+
     def tick(self, _):
         now = rospy.get_time()
         out = Twist()
         why = ''
-        if now - self.cmd_time > 0.5:
+        if now - self.cmd_time > 0.5 and now >= self.backout_until:
             pass                                   # no planner command: zero (the bridge also has a watchdog)
         elif now - self.scan_time > 0.5:
             why = 'no fresh obstacle scan'
@@ -242,13 +311,18 @@ class Guard:
             if out.angular.z != 0.0 and out.linear.x == 0.0 and self.too_close_to_turn(out.angular.z):
                 out.angular.z = 0.0              # a corner of the body would sweep into it
                 why = (why + ', ' if why else '') + 'too close to turn'
+        if now - self.scan_time <= 0.5:
+            out, why = self.backout_step(now, out, why)
+        backing = why == 'backing out'
+        if backing:
+            why = ''
         blocked = bool(why)
         if blocked != self.blocked:
             self.pub_ev.publish(String('STOP: ' + why if blocked else 'clear'))
             if blocked:
                 rospy.logwarn('tron_guard: %s -> forward motion cut', why)
         self.blocked = blocked
-        if now - self.cmd_time <= 0.5 or blocked:
+        if now - self.cmd_time <= 0.5 or blocked or backing:
             self.pub.publish(out)
 
 

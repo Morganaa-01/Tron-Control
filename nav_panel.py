@@ -144,8 +144,14 @@ def list_places(nav_dir=NAV_DIR):
     return places
 
 
-def robot_nav_command(place_id):
-    return 'bash ' + ROBOT_NAV + '/tools/start_nav.sh ' + shlex.quote('place:=' + place_id)
+NAV_MODES = ('normal', 'tight')
+
+
+def robot_nav_command(place_id, mode='normal'):
+    cmd = 'bash ' + ROBOT_NAV + '/tools/start_nav.sh ' + shlex.quote('place:=' + place_id)
+    if mode != 'normal':
+        cmd += ' ' + shlex.quote('mode:=' + mode)
+    return cmd
 
 
 def robot_bridge_command(fence):
@@ -227,6 +233,82 @@ def live_lines(live, loc, motion, t=lambda s: s):
     return res
 
 
+# 1.6.3: robot-vacuum style pop-ups. kind -> (level, title, text). level: info | warn | error.
+NOTICES = {
+    'reached': ('info', 'Célba ért', 'A robot elérte a célt. Új célt az RViz-ben adhatsz (2D Nav Goal).'),
+    'no_path': ('error', 'Nem talál utat', 'A robot nem talál utat a célig: a cél fal vagy bútor mellett, tiltott helyen '
+                'vagy elzárt helyen van. Adj új célt a szabad (fehér) területen, legalább 0,5 m-re a falaktól. '
+                'Szűk helyen kapcsolj Szűk módra.'),
+    'stuck': ('warn', 'Elakadt', 'A robot %(s)d másodperce áll, mert valami túl közel van előtte. Nézd meg, mi van ott: '
+              'tolj odébb egy széket, kapcsolj Szűk módra, vagy adj új célt.'),
+    'cant_turn': ('warn', 'Nem tud megfordulni', 'Valami túl közel van a robot oldalához vagy sarkához, ezért nem fordul. '
+                  'Ha mögötte szabad, magától hátrál egy kicsit. Ha nem, told el az akadályt, vagy adj új célt.'),
+    'backout': ('info', 'Hátrál', 'A robot se előre, se fordulni nem tudott, ezért lassan hátrál kb. 25 cm-t, és újratervez.'),
+    'lost': ('error', 'Elvesztette a helyét', 'A robot nem tudja, hol van (piros LOST az RViz-ben), ezért nem mozog. '
+             'RViz 2D Pose Estimate: kattints oda, ahol a robot áll, és húzd abba az irányba, amerre néz.'),
+    'battery_low': ('warn', 'Alacsony akku', 'Az akku %(p)d%%. Fejezd be a mostani célt, és cserélj akkut. '
+                    '20%% alatt a robot magától leül, és megszakad a wifi.'),
+    'battery_critical': ('error', 'Az akku majdnem lemerült', 'Az akku %(p)d%%. Ültesd le a robotot most (L1+X), '
+                         'és cserélj akkut. Csere után a robot újraindul: Robot fül, óra szinkronizálása.'),
+    'foreign': ('error', 'Idegen mozgás', 'A robot gyorsabban mozgott, mint amit a navigáció kér (távirányító vagy saját '
+                'mozgás). A cél törölve, a mozgás lezárva. Új céllal folytathatod.'),
+    'drift': ('warn', 'Magától gurul', 'A robot gurul, pedig nem kap parancsot (elmászott a nullpont). ÁLLJ, ültesd le, '
+              'zero kalibráció (L1+R1), állítsd fel újra.'),
+    'fence': ('error', 'Kerítés', 'A robot túl messzire ment a céltól, a mozgás lezárva. Adj új célt, vagy nyomd újra az ⑤-öt.'),
+    'mode_fail': ('error', 'A mód nem váltott', 'A Normál/Szűk mód váltása nem sikerült: %(msg)s. Fut a navigáció (②)?'),
+}
+NOTICE_COLORS = {'info': '#1b7f3b', 'warn': '#b26a00', 'error': '#c62828'}
+NOTICE_SOUNDS = {'info': 'complete.oga', 'warn': 'dialog-warning.oga', 'error': 'suspend-error.oga'}
+SOUND_DIR = Path('/usr/share/sounds/freedesktop/stereo')
+NOTICE_COOLDOWN = 30.0      # s: the same kind of pop-up at most this often (reached: every goal)
+STUCK_AFTER = 8.0           # s of guard STOP while a goal is active -> "Elakadt"
+CANT_TURN_AFTER = 5.0
+
+
+def notice(kind, **values):
+    """(level, title, text) of a pop-up; values fill the %(..)s fields. Pure (tested)."""
+    level, title, text = NOTICES[kind]
+    if values:
+        try:
+            text = text % values
+        except (KeyError, TypeError, ValueError):
+            pass
+    else:
+        text = text.replace('%%', '%')
+    return level, title, text
+
+
+def bridge_notice(line):
+    """Pop-up kind (+ values) for an important bridge log line, else None. Pure (tested)."""
+    if 'FOREIGN MOTION' in line:
+        return 'foreign', {}
+    if 'DRIFT' in line:
+        return 'drift', {}
+    if 'FENCE' in line:
+        return 'fence', {}
+    if 'BATTERY LOW' in line:
+        try:
+            pct = int(float(line.split('BATTERY LOW:', 1)[1].split('%', 1)[0]))
+        except (IndexError, ValueError):
+            pct = 0
+        return ('battery_critical' if pct <= 20 else 'battery_low'), {'p': pct}
+    return None
+
+
+def guard_notice(guard_text, since, goal_active, now):
+    """'stuck' / 'cant_turn' / 'backout' / None from the guard's state. since = when the current
+    STOP began (None if clear). Pure (tested)."""
+    if guard_text.startswith('BACK OUT') and not guard_text.startswith('BACK OUT stopped'):
+        return 'backout'
+    if not goal_active or since is None or not guard_text.startswith('STOP'):
+        return None
+    if 'turn' in guard_text and now - since >= CANT_TURN_AFTER:
+        return 'cant_turn'
+    if now - since >= STUCK_AFTER:
+        return 'stuck'
+    return None
+
+
 RECORD_TOPICS = ('/tron/scan', '/tron/scan_obs', '/tron/scan_nav', '/cmd_vel', '/cmd_vel_nav', '/tron/guard',
                  '/tron/loc_status', '/tron/odom', '/tf', '/tf_static', '/move_base/status',
                  '/move_base/current_goal', '/move_base/GlobalPlanner/plan', '/tron_sim/events')
@@ -246,13 +328,13 @@ def ros_env(master, own_ip):
             ' ROS_IP=' + shlex.quote(own_ip) + ' && unset ROS_HOSTNAME && ')
 
 
-def sim_command(place):
+def sim_command(place, mode='normal'):
     start = place.get('start') or [0.0, 0.0, 0.0]
     env = ros_env('http://127.0.0.1:%d' % SIM_MASTER_PORT, '127.0.0.1')
     # roslaunch starts its own master on the port; Ctrl+C (SIGINT) stops both.
     return (env + 'exec roslaunch -p %d tron_nav tron_sim.launch ' % SIM_MASTER_PORT +
             shlex.quote('place:=' + place['id']) + ' ' +
-            shlex.quote('start:=[%g, %g, %g]' % tuple(start[:3])))
+            shlex.quote('start:=[%g, %g, %g]' % tuple(start[:3])) + ' ' + shlex.quote('mode:=' + mode))
 
 
 def deploy_archive():
@@ -306,6 +388,58 @@ def step_color(text):
     return {'●': '#16803c', '…': '#946200', '!': '#c62828', '↗': '#173b66'}.get(text[:1], '#666666')
 
 
+class NoticePopup:
+    """A big, coloured, non-blocking pop-up window (on top) with a sound. One per kind."""
+
+    def __init__(self, root, sound=lambda: True):
+        self.root = root
+        self.sound_on = sound
+        self.windows = {}
+        self.last = {}
+
+    def play(self, level):
+        path = SOUND_DIR / NOTICE_SOUNDS[level]
+        repeat = 2 if level == 'error' else 1
+        try:
+            if path.is_file():
+                subprocess.Popen(['bash', '-c', 'for i in $(seq %d); do paplay %s; done' % (repeat, shlex.quote(str(path)))],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+        except OSError:
+            pass
+        for i in range(repeat):
+            self.root.after(300 * i, self.root.bell)
+
+    def show(self, kind, level, title, text, force=False):
+        now = time.time()
+        if not force and now - self.last.get(kind, -1e9) < NOTICE_COOLDOWN:
+            return False
+        self.last[kind] = now
+        old = self.windows.pop(kind, None)
+        if old is not None:
+            try:
+                old.destroy()
+            except tk.TclError:
+                pass
+        w = tk.Toplevel(self.root)
+        w.title('TRON Control – ' + title)
+        w.attributes('-topmost', True)
+        w.resizable(False, False)
+        colour = NOTICE_COLORS[level]
+        tk.Label(w, text=title, bg=colour, fg='white', font=('DejaVu Sans', 20, 'bold'), padx=24, pady=14,
+                 anchor='w').pack(fill='x')
+        tk.Label(w, text=text, font=('DejaVu Sans', 13), wraplength=520, justify='left', padx=24, pady=16).pack(fill='x')
+        tk.Label(w, text=time.strftime('%H:%M:%S'), fg='#666666', font=('DejaVu Sans', 9), padx=24).pack(anchor='w')
+        tk.Button(w, text='OK', command=w.destroy, font=('DejaVu Sans', 13, 'bold'), width=10,
+                  bg=colour, fg='white', activebackground=colour).pack(pady=(4, 16))
+        self.windows[kind] = w
+        if level == 'info':
+            w.after(10000, lambda: w.winfo_exists() and w.destroy())
+        if self.sound_on():
+            self.play(level)
+        return True
+
+
 class NavPanel:
     def __init__(self, app, parent, language_getter):
         self.app = app
@@ -321,6 +455,12 @@ class NavPanel:
         self.bridge_log_pos = 0
         self.nav_started = 0.0
         self.vars = {k: tk.StringVar(value=self.t('nem fut')) for k in ('loc', 'goal', 'motion', 'guard')}
+        self.nav_mode = tk.StringVar(value='normal')
+        self.sound = tk.BooleanVar(value=True)
+        self.popup = NoticePopup(app.root, self.sound.get)
+        self.goal_active = False
+        self.guard_text, self.guard_since = '', None
+        self.ever_localized = False
         t = self.t
         ttk.Label(parent, text=t('NAVIGÁCIÓ • A ponttól B pontig'), style='Title.TLabel').pack(anchor='w', pady=(4, 8))
         top = ttk.Frame(parent)
@@ -330,6 +470,18 @@ class NavPanel:
         ttk.Label(top, text=t('Üzemmód:')).pack(side='left', padx=(20, 0))
         ttk.Radiobutton(top, text=t('Valódi robot'), variable=self.mode, value='robot').pack(side='left', padx=6)
         ttk.Radiobutton(top, text=t('Szimuláció (Dell, robot nélkül)'), variable=self.mode, value='sim').pack(side='left', padx=6)
+        modes = ttk.Frame(parent)
+        modes.pack(fill='x', pady=(6, 0))
+        ttk.Label(modes, text=t('Navigációs mód:'), font=('DejaVu Sans', 10, 'bold')).pack(side='left')
+        ttk.Radiobutton(modes, text=t('Normál (min. 10 cm hely)'), variable=self.nav_mode, value='normal',
+                        command=self.change_mode).pack(side='left', padx=6)
+        ttk.Radiobutton(modes, text=t('Szűk (folyosó, szlalom: min. 8 cm hely, lassabb fordulás)'), variable=self.nav_mode,
+                        value='tight', command=self.change_mode).pack(side='left', padx=6)
+        self.mode_state = tk.StringVar(value='—')
+        self.mode_label = tk.Label(modes, textvariable=self.mode_state, font=('DejaVu Sans', 10, 'bold'), padx=8,
+                                   fg='white', bg='#666666')
+        self.mode_label.pack(side='left', padx=8)
+        ttk.Checkbutton(modes, text=t('Hangjelzés'), variable=self.sound).pack(side='right')
         stop = tk.Button(parent, text=t('■  ÁLLJ'), command=self.stop_now, bg='#c62828', fg='white',
                          activebackground='#8e0000', activeforeground='white', font=('DejaVu Sans', 16, 'bold'), height=1)
         stop.pack(fill='x', pady=(10, 2))
@@ -497,7 +649,7 @@ class NavPanel:
             return
         place = self.current_place()
         if self.mode.get() == 'sim':
-            self.spawn_logged('nav', ['bash', '-lc', sim_command(place)])
+            self.spawn_logged('nav', ['bash', '-lc', sim_command(place, self.nav_mode.get())])
             self.set_step('nav', '… ' + self.t('indul (szimuláció)'))
             self.nav_started = time.time()
             self.app.root.after(3000, self.start_status)
@@ -521,8 +673,9 @@ class NavPanel:
                 raise RuntimeError(self.t('A térképezés (FAST-LIO) fut. Előbb állítsd le (⑥ a Robot fülön), mert a navigáció saját FAST-LIO-t indít.'))
             if 'LIDAR_OK' not in out:
                 raise RuntimeError(self.t('Nem fut a LiDAR a roboton. Robot fül: ② ROS központ, ③ LiDAR.'))
-            self.log(self.t('LiDAR fut, térképezés nem fut. Navigáció indítása: ') + robot_nav_command(place['id']))
-            self.spawn_logged('nav', self.app.ssh_args(ip, robot_nav_command(place['id']), tty=True))
+            command = robot_nav_command(place['id'], self.nav_mode.get())
+            self.log(self.t('LiDAR fut, térképezés nem fut. Navigáció indítása: ') + command)
+            self.spawn_logged('nav', self.app.ssh_args(ip, command, tty=True))
             self.nav_started = time.time()
             self.app.root.after(1000, self.watch_nav)
             time.sleep(8)
@@ -606,6 +759,7 @@ class NavPanel:
                 self.set_step('loc', '● ' + self.t('lokalizálva') + ' (%.2f)' % d.get('score', 0.0))
             elif was and not self.localized:
                 self.set_step('loc', '! ' + self.t('elvesztette a helyzetét'))
+                self.notify('lost')
             pose = d.get('pose')
             text = self.t('lokalizálva') if self.localized else self.t('nincs lokalizálva')
             text += '  (%.2f)' % d.get('score', 0.0)
@@ -631,17 +785,38 @@ class NavPanel:
                 self.set_step('loc', '! ' + self.t(short), log=False)
             self.last_loc_msg = msg
         elif kind == 'goal':
-            self.vars['goal'].set(d.get('status', '') + ('  ' + d['text'] if d.get('text') else ''))
-            self.log(self.t('Cél: ') + d.get('status', '') + (' ' + d['text'] if d.get('text') else ''))
+            status = d.get('status', '')
+            self.vars['goal'].set(status + ('  ' + d['text'] if d.get('text') else ''))
+            self.log(self.t('Cél: ') + status + (' ' + d['text'] if d.get('text') else ''))
+            self.goal_active = status in ('ACTIVE', 'PENDING')
+            if status == 'SUCCEEDED':
+                self.notify('reached', force=True)
+            elif status == 'ABORTED':
+                self.notify('no_path', force=True)
         elif kind == 'guard':
-            if d.get('text', '') != self.vars['guard'].get():
-                self.log(self.t('Akadályfigyelő: ') + d.get('text', ''))
-            self.vars['guard'].set(d.get('text', ''))
+            text = d.get('text', '')
+            if text != self.vars['guard'].get():
+                self.log(self.t('Akadályfigyelő: ') + text)
+            if text.startswith('STOP'):
+                if not self.guard_text.startswith('STOP'):
+                    self.guard_since = time.time()
+            elif not text.startswith('BACK OUT'):
+                self.guard_since = None
+            self.guard_text = text
+            if guard_notice(text, None, True, time.time()) == 'backout':
+                self.notify('backout')
+            self.vars['guard'].set(text)
+        elif kind == 'mode':
+            self.show_mode(d)
         elif kind in ('sim', 'info'):
             self.log('nav: ' + d.get('text', '') + '\n')
 
     def show_live(self, d):
         self.live = d
+        self.goal_active = d.get('goal_status') in ('ACTIVE', 'PENDING')
+        kind = guard_notice(self.guard_text, self.guard_since, self.goal_active, time.time())
+        if kind in ('stuck', 'cant_turn'):
+            self.notify(kind, s=int(time.time() - self.guard_since))
         lines = live_lines(d, self.last_loc, self.vars['motion'].get() if self.alive('bridge') else '', self.t)
         for key, (text, colour) in lines.items():
             self.live_vars[key].set(text)
@@ -651,6 +826,36 @@ class NavPanel:
             if summary != self.last_live_text:
                 self.log(summary)
         self.last_live_text = ' | '.join('%s: %s' % (self.t(name), lines[key][0]) for key, name, _ in LIVE_STAGES)
+
+    def notify(self, kind, force=False, **values):
+        """Pop-up + sound + log line (thread: Tk main loop only)."""
+        level, title, text = notice(kind, **values)
+        if self.popup.show(kind, level, self.t(title), self.t(text), force=force):
+            self.log(('HIBA – ' if level == 'error' else '') + self.t('Értesítés: ') + self.t(title) + ' – ' + self.t(text))
+
+    def change_mode(self):
+        mode = self.nav_mode.get()
+        name = self.t({'normal': 'Normál', 'tight': 'Szűk'}[mode])
+        self.log(self.t('Navigációs mód: ') + name + (self.t(' (min. 8 cm hely, lassabb fordulás)') if mode == 'tight'
+                                                      else self.t(' (min. 10 cm hely)')))
+        if self.alive('nav') and self.send('mode ' + mode):
+            self.set_mode_label('… ' + name, '#946200')
+        else:
+            self.set_mode_label(name + self.t(' – a következő indításkor'), '#666666')
+
+    def set_mode_label(self, text, colour):
+        self.mode_state.set(text)
+        self.mode_label.configure(bg=colour)
+
+    def show_mode(self, d):
+        mode = d.get('mode', 'normal')
+        name = self.t({'normal': 'Normál', 'tight': 'Szűk'}.get(mode, mode))
+        if d.get('ok'):
+            self.set_mode_label('● ' + name + self.t(' mód aktív'), '#16803c' if mode == 'normal' else '#b26a00')
+            self.log(self.t('Navigációs mód aktív: ') + name + ' (' + d.get('msg', '') + ')')
+        else:
+            self.set_mode_label('! ' + name, '#c62828')
+            self.notify('mode_fail', msg=d.get('msg', ''))
 
     def send(self, command):
         p = self.procs.get('status')
@@ -745,6 +950,11 @@ class NavPanel:
         except OSError:
             return
         for line in data.splitlines():
+            found = bridge_notice(line)
+            if found:
+                self.notify(found[0], **found[1])
+            if 'BATTERY LOW' in line:
+                self.log('HIBA – ' + line.split(' ', 1)[-1])
             if 'FENCE' in line:
                 self.log('HIBA – ' + self.t('kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.'))
                 self.set_step('motion', '! ' + self.t('kerítés – lezárva'), log=False)
@@ -753,10 +963,6 @@ class NavPanel:
                 self.send('cancel')
                 self.log('HIBA – ' + self.t('A robot gyorsabban mozog, mint amit a navigáció küld (távirányító vagy saját mozgás): cél törölve, mozgás lezárva. Új céllal folytatható.'))
                 self.set_step('motion', '! ' + self.t('idegen mozgás – lezárva'), log=False)
-                try:
-                    self.app.root.bell()
-                except Exception:
-                    pass
             elif 'DRIFT' in line:
                 self.log('HIBA – ' + self.t('A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.'))
                 self.set_step('motion', '! ' + self.t('gurul – kalibráld'), log=False)

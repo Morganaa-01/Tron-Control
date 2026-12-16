@@ -1,7 +1,8 @@
 <launch>
   <!-- Home test without the robot: 2D simulator + the real localizer + move_base.
        RViz: 2D Pose Estimate = A, 2D Nav Goal = B, Publish Point = drop a 0.4 m box. -->
-  <arg name="place" default="lab"/>  <!-- lab | campus : folder in tron_nav/places -->
+  <arg name="place" default="lab"/>
+  <arg name="mode" default="normal"/>  <!-- normal | tight (szűk mód) -->
   <arg name="map" default="$(find tron_nav)/places/$(arg place)/map.yaml"/>
   <arg name="nav_map" default="$(find tron_nav)/places/$(arg place)/nav.yaml"/>
   <arg name="start" default="[0.1, 0.2, 0.0]"/>
@@ -16,5 +17,7 @@
   <node pkg="tron_nav" type="tron_localizer.py" name="tron_localizer" output="screen">
     <param name="map_yaml" value="$(arg map)"/>
   </node>
-  <include file="$(find tron_nav)/launch/move_base.launch"/>
+  <include file="$(find tron_nav)/launch/move_base.launch">
+    <arg name="mode" value="$(arg mode)"/>
+  </include>
 </launch>

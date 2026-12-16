@@ -2,7 +2,8 @@
   <!-- TRON1 A->B navigation. Motion goes ONLY through tron_cmd_bridge.py,
        which is started separately (tools/start_bridge.sh) so a person decides when
        the robot may move. Without the bridge move_base only plans. -->
-  <arg name="place" default="lab"/>  <!-- lab | campus : folder in tron_nav/places -->
+  <arg name="place" default="lab"/>
+  <arg name="mode" default="normal"/>  <!-- normal | tight (szűk mód) -->
   <arg name="map" default="$(find tron_nav)/places/$(arg place)/map.yaml"/>
   <arg name="nav_map" default="$(find tron_nav)/places/$(arg place)/nav.yaml"/>
   <arg name="fast_lio" default="true"/>
@@ -12,5 +13,7 @@
     <arg name="nav_map" value="$(arg nav_map)"/>
     <arg name="fast_lio" value="$(arg fast_lio)"/>
   </include>
-  <include file="$(find tron_nav)/launch/move_base.launch"/>
+  <include file="$(find tron_nav)/launch/move_base.launch">
+    <arg name="mode" value="$(arg mode)"/>
+  </include>
 </launch>

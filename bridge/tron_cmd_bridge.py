@@ -241,8 +241,24 @@ class Bridge:
             if changed:
                 self.log('robot status: %s (battery %s%%, sw %s)'
                          % (status, data.get('battery'), data.get('sw_version')))
+            self.check_battery(data.get('battery'))
             return
         self.log('<< ' + text[:500])
+
+    def check_battery(self, value):
+        """BATTERY LOW once at <= 25 % and once more at <= 20 % (TRON1 sits down by itself at ~19 %
+        and its wifi drops). TRON Control shows it as a pop-up."""
+        try:
+            pct = float(value)
+        except (TypeError, ValueError):
+            return
+        level = 20 if pct <= 20 else (25 if pct <= 25 else None)
+        warned = getattr(self, 'battery_warned', None)
+        if level is not None and (warned is None or level < warned):
+            self.battery_warned = level
+            self.log('BATTERY LOW: %.0f%% -> finish the goal, sit the robot down and change the battery' % pct)
+        elif level is None and pct >= 30:
+            self.battery_warned = None          # new battery
 
     def motion_allowed(self, check_localization=True):
         """Motion only while the motion host reports a fresh, non-blocking status.

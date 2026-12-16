@@ -2,6 +2,7 @@
 """One automatic A->B test in tron_sim (run while tron_sim.launch is up).
 
 usage: sim_scenario.py --start X Y YAW_DEG --goal X Y [--box X Y DELAY_S] [--timeout 120]
+       [--mode normal|tight] [--boxes X Y SIZE [X Y SIZE ...]]   (1.6.3: mode switch, fixed obstacles)
 
 1. sends a slightly wrong /initialpose (+0.15 m, +0.10 m, +5 deg) like a human click,
 2. waits for the localizer and checks its pose against the simulator truth,
@@ -26,7 +27,22 @@ from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamp
 from move_base_msgs.msg import MoveBaseAction, MoveBaseGoal
 from std_msgs.msg import String
 
-state = {'truth': None, 'loc': None, 'events': [], 'path': 0.0, 'last': None, 'loc_err_max': 0.0, 'minclear': None}
+state = {'truth': None, 'loc': None, 'events': [], 'path': 0.0, 'last': None, 'loc_err_max': 0.0, 'minclear': None,
+         'mode': None, 'backouts': 0, 'guard_stops': 0}
+
+
+def on_guard(m):
+    if m.data.startswith('BACK OUT') and not m.data.startswith('BACK OUT stopped'):
+        state['backouts'] += 1
+    elif m.data.startswith('STOP'):
+        state['guard_stops'] += 1
+
+
+def on_mode(m):
+    try:
+        state['mode'] = json.loads(m.data)
+    except ValueError:
+        pass
 
 
 def on_event(m):
@@ -71,6 +87,9 @@ def main():
     ap.add_argument('--box-size', type=float, default=0.4)
     ap.add_argument('--chair', type=float, nargs=3, default=None, metavar=('X', 'Y', 'DELAY_S'))
     ap.add_argument('--chair-ahead', type=float, nargs=2, default=None, metavar=('DIST', 'DELAY_S'))
+    ap.add_argument('--mode', choices=('normal', 'tight'), default=None, help='switch the navigation mode first')
+    ap.add_argument('--boxes', type=float, nargs='+', default=None, metavar='X Y SIZE',
+                    help='fixed obstacles placed before the goal: triples x y size (map frame)')
     ap.add_argument('--min-clear', type=float, default=0.10)
     ap.add_argument('--may-stop', action='store_true', help='ABORTED is fine (no way past)')
     ap.add_argument('--timeout', type=float, default=120)
@@ -80,6 +99,9 @@ def main():
     rospy.Subscriber('/tron_sim/truth', PoseStamped, on_truth)
     rospy.Subscriber('/tron/loc_status', String, on_loc)
     rospy.Subscriber('/tron_sim/events', String, on_event)
+    rospy.Subscriber('/tron/guard', String, on_guard)
+    rospy.Subscriber('/tron/nav_mode_state', String, on_mode)
+    pub_mode = rospy.Publisher('/tron/nav_mode', String, queue_size=1, latch=True)
     pub_init = rospy.Publisher('/initialpose', PoseWithCovarianceStamped, queue_size=1, latch=True)
     pub_box = rospy.Publisher('/tron_sim/add_box', PointStamped, queue_size=10)
 
@@ -89,7 +111,12 @@ def main():
         b.point.x, b.point.y, b.point.z = x, y, size
         pub_box.publish(b)
         time.sleep(0.05)
-    report = {'name': a.name, 'start': a.start, 'goal': a.goal, 'box': a.box}
+    report = {'name': a.name, 'start': a.start, 'goal': a.goal, 'box': a.box, 'mode': a.mode or 'normal',
+              'boxes': a.boxes}
+    if a.boxes is not None and len(a.boxes) % 3:
+        report['result'] = 'bad --boxes (need x y size triples)'
+        print(json.dumps(report))
+        return 2
     client = actionlib.SimpleActionClient('move_base', MoveBaseAction)
     if not client.wait_for_server(rospy.Duration(30)):
         report['result'] = 'move_base not up'
@@ -114,6 +141,19 @@ def main():
     report['init_error_m'] = round(math.hypot(lp[0] - tr[0], lp[1] - tr[1]), 3)
     report['init_error_deg'] = round(abs((lp[2] - math.degrees(tr[2]) + 180) % 360 - 180), 1)
     state['loc_err_max'] = 0.0
+    if a.mode:
+        pub_mode.publish(String(a.mode))
+        t0 = time.time()
+        while time.time() - t0 < 20 and not (state['mode'] and state['mode'].get('mode') == a.mode and state['mode'].get('ok')):
+            time.sleep(0.2)
+        if not (state['mode'] and state['mode'].get('mode') == a.mode and state['mode'].get('ok')):
+            report['result'] = 'mode %s not confirmed: %s' % (a.mode, state['mode'])
+            print(json.dumps(report))
+            return 1
+    for i in range(0, len(a.boxes or []), 3):
+        drop(*a.boxes[i:i + 3])
+    if a.boxes:
+        time.sleep(1.5)                      # let the costmaps see them
     g = MoveBaseGoal()
     g.target_pose.header.frame_id, g.target_pose.header.stamp = 'map', rospy.Time.now()
     g.target_pose.pose.position.x, g.target_pose.pose.position.y = a.goal
@@ -165,6 +205,8 @@ def main():
         'collisions': [e for e in state['events'] if e.startswith('COLLISION')],
         'loc_error_max_m': round(state['loc_err_max'], 3),
         'min_clearance_m': state['minclear'],
+        'backouts': state['backouts'],
+        'guard_stops': state['guard_stops'],
     })
     ok_result = report['result'] == 'SUCCEEDED' or (a.may_stop and report['result'] in ('ABORTED', 'CANCELLED'))
     report['pass'] = bool(ok_result and not report['collisions'] and state['minclear'] is not None
