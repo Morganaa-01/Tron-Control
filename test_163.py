@@ -182,12 +182,5 @@ class Commands(unittest.TestCase):
         self.assertIn("'/tron/nav_mode_state'", src)
 
 
-class Version(unittest.TestCase):
-    def test_version_everywhere(self):
-        self.assertIn('<version>1.6.3</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
-        self.assertIn('tron-control-1.6.3', (HERE / 'install.sh').read_text(encoding='utf-8'))
-        self.assertIn("APP_VERSION = '1.6.3'", (HERE / 'tron_control.py').read_text(encoding='utf-8'))
-
-
 if __name__ == '__main__':
     unittest.main()

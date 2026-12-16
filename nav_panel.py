@@ -105,6 +105,44 @@ TEXTS_EN = {
     'kerítés: célonként, cél + 1,5 m, max 8 m': 'fence: per goal, goal + 1.5 m, max 8 m', 'Akadályfigyelő: ': 'Obstacle guard: ',
     '① Frissítés': '① Update', '② Navigáció': '② Navigation', '③ RViz': '③ RViz', '④ Helymeghatározás': '④ Localization',
     '⑤ Mozgás': '⑤ Motion', '⑥ Leállítás': '⑥ Stop', '⌂ Kezdőpont': '⌂ Start point',
+    # 1.6.4: Normál / Szűk mode and pop-ups
+    'Célba ért': 'Goal reached',
+    'A robot elérte a célt. Új célt az RViz-ben adhatsz (2D Nav Goal).': 'The robot reached the goal. Give a new goal in RViz (2D Nav Goal).',
+    'Nem talál utat': 'No path found',
+    'A robot nem talál utat a célig: a cél fal vagy bútor mellett, tiltott helyen vagy elzárt helyen van. Adj új célt a szabad (fehér) területen, legalább 0,5 m-re a falaktól. Szűk helyen kapcsolj Szűk módra.': 'The robot finds no path to the goal: the goal is next to a wall or furniture, in a forbidden area or closed off. Give a new goal in the free (white) area, at least 0.5 m from walls. In tight places switch to Tight mode.',
+    'Elakadt': 'Stuck',
+    'A robot %(s)d másodperce áll, mert valami túl közel van előtte. Nézd meg, mi van ott: tolj odébb egy széket, kapcsolj Szűk módra, vagy adj új célt.': 'The robot has been standing for %(s)d seconds because something is too close in front of it. Check what is there: move a chair away, switch to Tight mode, or give a new goal.',
+    'Nem tud megfordulni': 'Cannot turn',
+    'Valami túl közel van a robot oldalához vagy sarkához, ezért nem fordul. Ha mögötte szabad, magától hátrál egy kicsit. Ha nem, told el az akadályt, vagy adj új célt.': 'Something is too close to the side or a corner of the robot, so it does not turn. If the space behind it is free, it backs out a little by itself. If not, move the obstacle away or give a new goal.',
+    'Hátrál': 'Backing out',
+    'A robot se előre, se fordulni nem tudott, ezért lassan hátrál kb. 25 cm-t, és újratervez.': 'The robot could neither go forward nor turn, so it slowly backs out about 25 cm and plans again.',
+    'Elvesztette a helyét': 'Position lost',
+    'A robot nem tudja, hol van (piros LOST az RViz-ben), ezért nem mozog. RViz 2D Pose Estimate: kattints oda, ahol a robot áll, és húzd abba az irányba, amerre néz.': 'The robot does not know where it is (red LOST in RViz), so it does not move. RViz 2D Pose Estimate: click where the robot stands and drag in the direction it faces.',
+    'Alacsony akku': 'Low battery',
+    'Az akku %(p)d%%. Fejezd be a mostani célt, és cserélj akkut. 20%% alatt a robot magától leül, és megszakad a wifi.': 'Battery at %(p)d%%. Finish the current goal and change the battery. Below 20%% the robot sits down by itself and the wifi drops.',
+    'Az akku majdnem lemerült': 'Battery almost empty',
+    'Az akku %(p)d%%. Ültesd le a robotot most (L1+X), és cserélj akkut. Csere után a robot újraindul: Robot fül, óra szinkronizálása.': 'Battery at %(p)d%%. Sit the robot down now (L1+X) and change the battery. After the change the robot restarts: Robot tab, sync the clock.',
+    'Idegen mozgás': 'Foreign motion',
+    'A robot gyorsabban mozgott, mint amit a navigáció kér (távirányító vagy saját mozgás). A cél törölve, a mozgás lezárva. Új céllal folytathatod.': 'The robot moved faster than navigation asks (remote control or by itself). Goal cancelled, motion locked. Continue with a new goal.',
+    'Magától gurul': 'Rolling by itself',
+    'A robot gurul, pedig nem kap parancsot (elmászott a nullpont). ÁLLJ, ültesd le, zero kalibráció (L1+R1), állítsd fel újra.': 'The robot rolls without a command (zero drifted). STOP, sit it down, zero calibration (L1+R1), stand it up again.',
+    'Kerítés': 'Fence',
+    'A robot túl messzire ment a céltól, a mozgás lezárva. Adj új célt, vagy nyomd újra az ⑤-öt.': 'The robot went too far from the goal, motion locked. Give a new goal or press ⑤ again.',
+    'A mód nem váltott': 'Mode not changed',
+    'A Normál/Szűk mód váltása nem sikerült: %(msg)s. Fut a navigáció (②)?': 'Switching Normal/Tight mode failed: %(msg)s. Is navigation (②) running?',
+    'Navigációs mód:': 'Navigation mode:',
+    'Normál (min. 10 cm hely)': 'Normal (min. 10 cm gap)',
+    'Szűk (folyosó, szlalom: min. 8 cm hely, lassabb fordulás)': 'Tight (corridor, slalom: min. 8 cm gap, slower turning)',
+    'Hangjelzés': 'Sound',
+    'Normál': 'Normal',
+    'Szűk': 'Tight',
+    ' mód aktív': ' mode active',
+    'Navigációs mód aktív: ': 'Navigation mode active: ',
+    'Navigációs mód: ': 'Navigation mode: ',
+    ' (min. 8 cm hely, lassabb fordulás)': ' (min. 8 cm gap, slower turning)',
+    ' (min. 10 cm hely)': ' (min. 10 cm gap)',
+    ' – a következő indításkor': ' – from the next start',
+    'Értesítés: ': 'Notice: ',
 }
 
 
@@ -265,9 +303,10 @@ STUCK_AFTER = 8.0           # s of guard STOP while a goal is active -> "Elakadt
 CANT_TURN_AFTER = 5.0
 
 
-def notice(kind, **values):
-    """(level, title, text) of a pop-up; values fill the %(..)s fields. Pure (tested)."""
+def notice(kind, language='hu', **values):
+    """(level, title, text) of a pop-up in `language`; values fill the %(..)s fields. Pure (tested)."""
     level, title, text = NOTICES[kind]
+    title, text = tr(title, language), tr(text, language)
     if values:
         try:
             text = text % values
@@ -410,7 +449,7 @@ class NoticePopup:
         for i in range(repeat):
             self.root.after(300 * i, self.root.bell)
 
-    def show(self, kind, level, title, text, force=False):
+    def show(self, kind, level, title, text, force=False, other=None):
         now = time.time()
         if not force and now - self.last.get(kind, -1e9) < NOTICE_COOLDOWN:
             return False
@@ -429,6 +468,9 @@ class NoticePopup:
         tk.Label(w, text=title, bg=colour, fg='white', font=('DejaVu Sans', 20, 'bold'), padx=24, pady=14,
                  anchor='w').pack(fill='x')
         tk.Label(w, text=text, font=('DejaVu Sans', 13), wraplength=520, justify='left', padx=24, pady=16).pack(fill='x')
+        if other:                                   # 1.6.4: the other language too (HU + EN)
+            tk.Label(w, text=other[0] + ' – ' + other[1], font=('DejaVu Sans', 10), fg='#555555', wraplength=520,
+                     justify='left', padx=24).pack(fill='x', pady=(0, 8))
         tk.Label(w, text=time.strftime('%H:%M:%S'), fg='#666666', font=('DejaVu Sans', 9), padx=24).pack(anchor='w')
         tk.Button(w, text='OK', command=w.destroy, font=('DejaVu Sans', 13, 'bold'), width=10,
                   bg=colour, fg='white', activebackground=colour).pack(pady=(4, 16))
@@ -829,9 +871,11 @@ class NavPanel:
 
     def notify(self, kind, force=False, **values):
         """Pop-up + sound + log line (thread: Tk main loop only)."""
-        level, title, text = notice(kind, **values)
-        if self.popup.show(kind, level, self.t(title), self.t(text), force=force):
-            self.log(('HIBA – ' if level == 'error' else '') + self.t('Értesítés: ') + self.t(title) + ' – ' + self.t(text))
+        lang = self.lang()
+        level, title, text = notice(kind, lang, **values)
+        _, title2, text2 = notice(kind, 'hu' if lang == 'en' else 'en', **values)
+        if self.popup.show(kind, level, title, text, force=force, other=(title2, text2)):
+            self.log(('HIBA – ' if level == 'error' else '') + self.t('Értesítés: ') + title + ' – ' + text)
 
     def change_mode(self):
         mode = self.nav_mode.get()

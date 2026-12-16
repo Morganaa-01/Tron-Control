@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-# 1.6.3 installs NEXT TO the earlier versions (1.5.6 ... 1.6.2 are not touched).
-app_dir="$HOME/.local/share/tron-control-1.6.3"
+# 1.6.4 installs NEXT TO the earlier versions (1.5.6 ... 1.6.3 are not touched).
+app_dir="$HOME/.local/share/tron-control-1.6.4"
 if ! python3 -c 'import tkinter' 2>/dev/null; then
     printf 'A grafikus ablakhoz python3-tk szükséges. Telepítés:\n'
     printf 'sudo apt install python3-tk\n'
@@ -34,16 +34,16 @@ from pathlib import Path
 p=Path(sys.argv[1]); home=Path.home()
 # Desktop Exec follows freedesktop quoting, not shell syntax.
 def dq(s): return '"'+str(s).replace('\\','\\\\').replace('"','\\"').replace('`','\\`').replace('$','\\$')+'"'
-text='[Desktop Entry]\nVersion=1.0\nType=Application\nName=TRON Control 1.6.3\nComment=LiDAR, térképezés és mentés\nExec=python3 '+dq(p/'tron_control.py')+'\nIcon='+str(p/'tron-control-icon.png')+'\nStartupWMClass=TronControl163\nTerminal=false\nCategories=Science;Education;\n'
-launcher=home/'.local/share/applications/tron-control-1.6.3.desktop'
+text='[Desktop Entry]\nVersion=1.0\nType=Application\nName=TRON Control 1.6.4\nComment=LiDAR, térképezés, navigáció / mapping, navigation\nExec=python3 '+dq(p/'tron_control.py')+'\nIcon='+str(p/'tron-control-icon.png')+'\nStartupWMClass=TronControl164\nTerminal=false\nCategories=Science;Education;\n'
+launcher=home/'.local/share/applications/tron-control-1.6.4.desktop'
 launcher.write_text(text); launcher.chmod(0o755)
 try: desktop=Path(subprocess.check_output(['xdg-user-dir','DESKTOP'],text=True).strip())
 except (OSError,subprocess.CalledProcessError): desktop=home/'Desktop'
 if desktop!=home:
     desktop.mkdir(parents=True,exist_ok=True)
-    target=desktop/'TRON-Control-1.6.3.desktop'; target.write_text(text); target.chmod(0o755)
+    target=desktop/'TRON-Control-1.6.4.desktop'; target.write_text(text); target.chmod(0o755)
     subprocess.run(['gio','set',str(target),'metadata::trusted','true'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-print('Telepítés kész. Az alkalmazások között: TRON Control 1.6.3 (az 1.5.6–1.6.2 megmaradt).')
+print('Telepítés kész / Installed: TRON Control 1.6.4 (az 1.5.6–1.6.3 megmaradt / 1.5.6–1.6.3 kept).')
 print('Ha az asztali ikon szövegszerkesztőt nyit: jobb klikk → Allow Launching / Indítás engedélyezése.')
 PY
 # TRON_NO_LAUNCH=1: install only (e.g. over ssh), do not open the window
