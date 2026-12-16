@@ -1,7 +1,7 @@
 # CLAUDE.md – TRON1 autonomous navigation (TRON Control)
 
 Start here, then read **docs/HANDOFF.md** (full state, versions, procedures, open problems) and the
-newest `docs/NOTES_*_lab.md`. Current version: **TRON Control 1.6.2** (branch `tron-control-1.6.2`).
+newest `docs/NOTES_*_lab.md`. Current version: **TRON Control 1.6.3** (branch `tron-control-1.6.3`).
 
 ## Who / how to talk
 - The user (Morgana) is a university student. She writes **Hungarian**: answer in Hungarian,

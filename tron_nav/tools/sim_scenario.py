@@ -90,6 +90,8 @@ def main():
     ap.add_argument('--mode', choices=('normal', 'tight'), default=None, help='switch the navigation mode first')
     ap.add_argument('--boxes', type=float, nargs='+', default=None, metavar='X Y SIZE',
                     help='fixed obstacles placed before the goal: triples x y size (map frame)')
+    ap.add_argument('--then-goal', type=float, nargs=2, default=None, metavar=('X', 'Y'),
+                    help='after the first goal ends, send this one; the report is about it (niche: drive in, then out)')
     ap.add_argument('--min-clear', type=float, default=0.10)
     ap.add_argument('--may-stop', action='store_true', help='ABORTED is fine (no way past)')
     ap.add_argument('--timeout', type=float, default=120)
@@ -154,13 +156,25 @@ def main():
         drop(*a.boxes[i:i + 3])
     if a.boxes:
         time.sleep(1.5)                      # let the costmaps see them
-    g = MoveBaseGoal()
-    g.target_pose.header.frame_id, g.target_pose.header.stamp = 'map', rospy.Time.now()
-    g.target_pose.pose.position.x, g.target_pose.pose.position.y = a.goal
-    g.target_pose.pose.orientation.w = 1.0
+    def goal_msg(xy):
+        g = MoveBaseGoal()
+        g.target_pose.header.frame_id, g.target_pose.header.stamp = 'map', rospy.Time.now()
+        g.target_pose.pose.position.x, g.target_pose.pose.position.y = xy
+        g.target_pose.pose.orientation.w = 1.0
+        return g
+    if a.then_goal:
+        client.send_goal(goal_msg(a.goal))
+        client.wait_for_result(rospy.Duration(a.timeout))
+        report['first_goal'] = {GoalStatus.SUCCEEDED: 'SUCCEEDED', GoalStatus.ABORTED: 'ABORTED'}.get(
+            client.get_state(), str(client.get_state()))
+        if client.get_state() == GoalStatus.ACTIVE:
+            client.cancel_goal()
+        time.sleep(2.0)
+        a.goal = a.then_goal
+        report['goal'] = a.goal
     state['path'] = 0.0
     t_start = time.time()
-    client.send_goal(g)
+    client.send_goal(goal_msg(a.goal))
     box_sent = a.box is None
     ahead_sent = a.box_ahead is None
     chair_sent = a.chair is None

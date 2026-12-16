@@ -6,8 +6,9 @@ tron_guard.py (its own limits) and the tests.
 normal = the 1.6.2 values: >= ~0.10 m between the real body and anything, the planner keeps
          well away from obstacles (inflation 0.70 m).
 tight  = for corridors and slaloms: the footprint (itself 6-8 cm larger than the real body on the
-         sides) + 0.02 m -> >= ~0.08 m real gap; the cost around obstacles falls off quickly, so the
-         planner can go through gaps of ~0.75 m; turning a little slower. Forward speed cannot go
+         sides) + 0.03 m -> >= ~0.08 m real gap; the cost around obstacles falls off quickly, so the
+         planner can go through gaps of ~0.8 m; turning a little slower. (0.02 m touched the
+         footprint in the 1.6.3 slalom sim.) Forward speed cannot go
          lower: TRON1 does not move below ~0.3 m/s.
 """
 
@@ -18,9 +19,9 @@ MODES = {
         'guard': {'margin': 0.04, 'front_reach': 0.80, 'front_band': 0.04, 'arc_s': 1.4},
     },
     'tight': {
-        'padding': 0.02, 'inflation_radius': 0.45, 'cost_scaling_factor': 6.0,
-        'occdist_scale': 0.05, 'max_vel_theta': 0.4,
-        'guard': {'margin': 0.02, 'front_reach': 0.60, 'front_band': 0.02, 'arc_s': 1.0},
+        'padding': 0.03, 'inflation_radius': 0.55, 'cost_scaling_factor': 5.0,
+        'occdist_scale': 0.07, 'max_vel_theta': 0.4,
+        'guard': {'margin': 0.03, 'front_reach': 0.65, 'front_band': 0.03, 'arc_s': 1.1},
     },
 }
 NAMES = {'normal': 'Normál', 'tight': 'Szűk'}

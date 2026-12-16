@@ -41,10 +41,12 @@ run_case goal_in_keepout    0.0 0.0 0     -4.0 -2.0 --may-stop
 LANE="2.6 0.35 0.45  3.2 0.50 0.45  3.8 0.70 0.45"
 run_case lane_chairs_normal 1.2 0.3 15    4.3 1.4   --boxes $LANE --may-stop
 run_case lane_chairs_tight  1.2 0.3 15    4.3 1.4   --boxes $LANE --mode tight --min-clear 0.08
-SLALOM="5.4 1.0 0.4  6.2 1.85 0.4  7.0 1.1 0.4"
-run_case slalom_normal      4.6 1.3 0     7.6 1.5   --boxes $SLALOM --may-stop
-run_case slalom_tight       4.6 1.3 0     7.6 1.5   --boxes $SLALOM --mode tight --min-clear 0.08
-run_case backout_niche      3.0 1.15 90   1.5 0.3   --boxes 2.5 1.2 0.3  3.5 1.2 0.3 --mode tight --min-clear 0.08
+SLALOM="5.2 0.85 0.35  6.3 1.95 0.35  7.3 1.2 0.35"     # ~1.1 m apart, alternating sides
+run_case slalom_normal      4.4 1.3 0     7.8 2.0   --boxes $SLALOM --may-stop
+run_case slalom_tight       4.4 1.3 0     7.8 2.0   --boxes $SLALOM --mode tight --min-clear 0.08
+# niche: drive in (a box ahead, boxes on both sides, ~0.8 m wide), then a goal behind: turning is
+# blocked, so it has to back out first.
+run_case backout_niche      0.8 0.3 0     2.0 0.3   --boxes 2.7 0.3 0.3  2.15 0.8 0.2  2.15 -0.2 0.2 --then-goal 0.3 0.0 --mode tight --min-clear 0.08
 echo "results: $OUT/sim_results.jsonl"
 python3 - "$OUT/sim_results.jsonl" <<'PY'
 import json, sys

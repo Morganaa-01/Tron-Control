@@ -25,6 +25,14 @@ installed on the Dell as `~/.local/share/tron-control-1.6.2`):
 | 1.6.0 | per-goal fence (goal distance + 1.5 m, 3–8 m), DRIFT warning, ⑥ cleans leftovers on the robot, guard blind-zone memory after the 13:29 chair incident |
 | 1.6.1 | ⌂ Kezdőpont button, ④ keeps a good pose (`KEPT` instead of dropping on `AMBIGUOUS`), tracking jump 0.20 m, costmap transform tolerance 0.8 s, navigation no longer writes 8 GB `scans.pcd`, "Mi történik most?" live panel, clean close |
 | 1.6.2 | keep a gap: obstacle scan from 0.06 m (`/tron/scan_obs`), `tron_scan_memory` keeps obstacles in the 0.45 m blind zone (`/tron/scan_nav` → costmaps), footprint padding 0.05, inflation 0.70 / scaling 3.0, DWA occdist 0.1, guard checks footprint + 0.04 m along the commanded arc (front + sides) and blocks turning only if a corner would touch; FOREIGN MOTION lock (> 0.4 m/s without nav command → goal cancelled, motion locked, GUI bell); rosbag "black box" per nav session (`~/.local/state/tron-control/nav_recordings`, 100 MB × 5); no floor tape: 2D Pose Estimate merges 3 scans, ④ merges 5; Kezdőpont = mapping start only |
+| 1.6.3 | **Normál / Szűk** navigation mode (GUI switch, runtime: `tron_mode.py` + `nav_modes.py` → move_base dynamic_reconfigure; guard limits follow `/tron/nav_mode`); Szűk = padding 0.03, inflation 0.55/5.0, guard margin 0.03, front 0.65 m, turn ≤ 0.4 rad/s (≥ ~0.08 m real gap); guard **backs out** 0.25 m at 0.3 m/s when neither forward nor turning is allowed for 3 s and the rear is clear (max 2 per attempt; **never tested on the real robot yet**); robot-vacuum style **pop-ups + offline sounds** (reached, no path, stuck 8 s, cannot turn 5 s, backing out, lost, battery 25 %/20 %, foreign motion, drift, fence, mode failed); bridge `BATTERY LOW` |
+
+1.6.3 sim (2026-12-16, 13 cases, `docs/sim_results_2026-12-16_tc163.jsonl`): 12/13 pass. The old 8 still
+pass. New: locker+chairs lane (~0.85 m) **Normál: stops safely (ABORTED), Szűk: SUCCEEDED**, gap 0.10 m;
+niche → out: SUCCEEDED; slalom (3 boxes ~1.1 m apart) Normál: stops safely after 4 back-outs;
+**slalom Szűk FAILS**: past 2 boxes, then the safety footprint (not the body, real gap 0.07 m) touched
+box 2 while turning, then oscillation abort → open item for 1.6.4. Note: boxes dropped inside the
+0.45 m blind zone are invisible in the sim (and on the robot) – cases must drive up to obstacles.
 
 1.6.2 sim (lab V3, 8 cases, `docs/sim_results_2026-12-15_tc162.jsonl`): 8/8 pass, 0 collisions,
 min gap real body ↔ obstacle 0.154 m (chair legs beside the path), sudden chair/person at 1 m →

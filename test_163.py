@@ -129,7 +129,7 @@ class BackOut(unittest.TestCase):
     def test_mode_switch_sets_guard_limits(self):
         g = guard([])
         g.on_mode(type('M', (), {'data': 'tight'})())
-        self.assertEqual((g.margin, g.front_reach), (0.02, 0.60))
+        self.assertEqual((g.margin, g.front_reach), (0.03, 0.65))
         g.on_mode(type('M', (), {'data': 'bogus'})())
         self.assertEqual(g.mode, 'tight')
 
