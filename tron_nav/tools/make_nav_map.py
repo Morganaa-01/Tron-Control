@@ -16,6 +16,7 @@ The localizer keeps using the original map (real walls only). Only move_base get
 
 usage: make_nav_map.py IN.yaml KEEPOUT.yaml OUT_PREFIX [--close 0.15] [--wall-width 0.1]
 """
+
 import argparse
 import math
 import os
@@ -29,19 +30,19 @@ def read_pgm(path):
         data = f.read()
     tokens, pos = [], 0
     while len(tokens) < 4:
-        while data[pos:pos + 1].isspace():
+        while data[pos : pos + 1].isspace():
             pos += 1
-        if data[pos:pos + 1] == b'#':
-            while data[pos:pos + 1] not in (b'\n', b''):
+        if data[pos : pos + 1] == b'#':
+            while data[pos : pos + 1] not in (b'\n', b''):
                 pos += 1
             continue
         start = pos
-        while not data[pos:pos + 1].isspace():
+        while not data[pos : pos + 1].isspace():
             pos += 1
         tokens.append(data[start:pos])
     pos += 1
     w, h = int(tokens[1]), int(tokens[2])
-    return np.frombuffer(data[pos:pos + w * h], dtype=np.uint8).reshape(h, w).copy()
+    return np.frombuffer(data[pos : pos + w * h], dtype=np.uint8).reshape(h, w).copy()
 
 
 def write_pgm(path, img):
@@ -57,7 +58,7 @@ def dilate(mask, r):
     for dy in range(-r, r + 1):
         for dx in range(-r, r + 1):
             if dx * dx + dy * dy <= r * r:
-                out |= pad[r + dy:r + dy + h, r + dx:r + dx + w]
+                out |= pad[r + dy : r + dy + h, r + dx : r + dx + w]
     return out
 
 
@@ -94,7 +95,11 @@ def main():
     ap.add_argument('--wall-width', type=float, default=0.10)
     a = ap.parse_args()
     meta = yaml.safe_load(open(a.map_yaml))
-    img_path = meta['image'] if os.path.isabs(meta['image']) else os.path.join(os.path.dirname(a.map_yaml), meta['image'])
+    img_path = (
+        meta['image']
+        if os.path.isabs(meta['image'])
+        else os.path.join(os.path.dirname(a.map_yaml), meta['image'])
+    )
     img = read_pgm(img_path)
     res, ox, oy = meta['resolution'], meta['origin'][0], meta['origin'][1]
     p = 1.0 - img / 255.0 if not meta.get('negate', 0) else img / 255.0
@@ -113,18 +118,22 @@ def main():
         wall |= segment_mask(X, Y, seg[0], seg[1], a.wall_width / 2)
     for zone in ko.get('zones') or []:
         wall |= inside_polygon(X, Y, zone)
-    out = np.full(img.shape, 205, np.uint8)          # unknown
+    out = np.full(img.shape, 205, np.uint8)  # unknown
     out[free2] = 254
     out[occ] = 0
     out[wall] = 0
-    out[~allowed & ~wall] = 205                       # outside the area stays unknown (never planned)
+    out[~allowed & ~wall] = 205  # outside the area stays unknown (never planned)
     name = os.path.basename(a.out_prefix)
     write_pgm(a.out_prefix + '.pgm', out)
     with open(a.out_prefix + '.yaml', 'w') as f:
-        f.write('image: %s.pgm\nresolution: %s\norigin: [%.4f, %.4f, 0.0]\nnegate: 0\n'
-                'occupied_thresh: 0.65\nfree_thresh: 0.196\n' % (name, res, ox, oy))
-    print('free %d -> %d cells, walls %d cells, allowed %.1f m2'
-          % (free.sum(), free2.sum(), wall.sum(), allowed.sum() * res * res))
+        f.write(
+            'image: %s.pgm\nresolution: %s\norigin: [%.4f, %.4f, 0.0]\nnegate: 0\n'
+            'occupied_thresh: 0.65\nfree_thresh: 0.196\n' % (name, res, ox, oy)
+        )
+    print(
+        'free %d -> %d cells, walls %d cells, allowed %.1f m2'
+        % (free.sum(), free2.sum(), wall.sum(), allowed.sum() * res * res)
+    )
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
 """1.6.4: every 1.6.3 text (mode switch, pop-ups) in Hungarian AND English; pop-ups show both."""
+
 import unittest
 from pathlib import Path
 
@@ -19,9 +20,21 @@ class Bilingual(unittest.TestCase):
         self.assertIn('9 seconds', nav_panel.notice('stuck', 'en', s=9)[2])
 
     def test_mode_switch_texts_in_english(self):
-        for text in ('Navigációs mód:', 'Normál (min. 10 cm hely)', 'Szűk (folyosó, szlalom: min. 8 cm hely, lassabb fordulás)',
-                     'Hangjelzés', 'Normál', 'Szűk', ' mód aktív', 'Navigációs mód aktív: ', 'Navigációs mód: ',
-                     ' (min. 8 cm hely, lassabb fordulás)', ' (min. 10 cm hely)', ' – a következő indításkor', 'Értesítés: '):
+        for text in (
+            'Navigációs mód:',
+            'Normál (min. 10 cm hely)',
+            'Szűk (folyosó, szlalom: min. 8 cm hely, lassabb fordulás)',
+            'Hangjelzés',
+            'Normál',
+            'Szűk',
+            ' mód aktív',
+            'Navigációs mód aktív: ',
+            'Navigációs mód: ',
+            ' (min. 8 cm hely, lassabb fordulás)',
+            ' (min. 10 cm hely)',
+            ' – a következő indításkor',
+            'Értesítés: ',
+        ):
             self.assertIn(text, nav_panel.TEXTS_EN, text)
             src = (HERE / 'nav_panel.py').read_text(encoding='utf-8')
             self.assertIn(repr(text)[1:-1], src)

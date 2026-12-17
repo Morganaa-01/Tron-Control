@@ -15,14 +15,16 @@ from gazebo_msgs.srv import GetModelState
 # Kinematic, not static: Gazebo's window does not redraw a static model that is moved,
 # so a parked static person stayed visible where the robot (correctly) saw nothing.
 NAME = 'walking_person_k'
-PARK = Pose(Point(60.0, 60.0, .85), Quaternion(0, 0, 0, 1))
+PARK = Pose(Point(60.0, 60.0, 0.85), Quaternion(0, 0, 0, 1))
 rospy.init_node('walking_person', anonymous=True, disable_signals=True)
 spawn = rospy.ServiceProxy('/gazebo/spawn_sdf_model', SpawnModel)
 setm = rospy.ServiceProxy('/gazebo/set_model_state', SetModelState)
 
 
 def place(pose):
-    m = ModelState(); m.model_name = NAME; m.pose = pose
+    m = ModelState()
+    m.model_name = NAME
+    m.pose = pose
     setm(m)
 
 
@@ -39,8 +41,13 @@ a = [float(v) for v in sys.argv[1:6]] if len(sys.argv) >= 6 else [-8.4, -4.4, -8
 x1, y1, x2, y2, speed = a
 rospy.wait_for_service('/gazebo/spawn_sdf_model', 20)
 grid = rospy.wait_for_message('/campus/map', OccupancyGrid, 20)
-R, OX, OY, W, H = (grid.info.resolution, grid.info.origin.position.x, grid.info.origin.position.y,
-                   grid.info.width, grid.info.height)
+R, OX, OY, W, H = (
+    grid.info.resolution,
+    grid.info.origin.position.x,
+    grid.info.origin.position.y,
+    grid.info.width,
+    grid.info.height,
+)
 
 
 def blocked(x, y, clearance=0.35):
@@ -74,25 +81,29 @@ def clip(xa, ya, xb, yb):
 
 x1, y1, x2, y2 = clip(x1, y1, x2, y2)
 g = '<cylinder><radius>0.22</radius><length>1.7</length></cylinder>'
-sdf = ('<sdf version="1.6"><model name="%s"><static>false</static><link name="l">'
-       '<kinematic>true</kinematic><gravity>false</gravity><collision name="c"><geometry>%s'
-       '</geometry></collision><visual name="v"><geometry>%s</geometry><material><ambient>0.9 0.5 0.1 1</ambient>'
-       '<diffuse>0.9 0.5 0.1 1</diffuse></material></visual></link></model></sdf>') % (NAME, g, g)
+sdf = (
+    '<sdf version="1.6"><model name="%s"><static>false</static><link name="l">'
+    '<kinematic>true</kinematic><gravity>false</gravity><collision name="c"><geometry>%s'
+    '</geometry></collision><visual name="v"><geometry>%s</geometry><material><ambient>0.9 0.5 0.1 1</ambient>'
+    '<diffuse>0.9 0.5 0.1 1</diffuse></material></visual></link></model></sdf>'
+) % (NAME, g, g)
 # Gazebo 11 can abort when a model is deleted, so the person is never deleted:
 # it is reused if it already exists, and --park moves it outside the world.
 exists = rospy.ServiceProxy('/gazebo/get_model_state', GetModelState)(NAME, '').success
 if not exists:
-    spawn(NAME, sdf, '', Pose(Point(x1, y1, .85), Quaternion(0, 0, 0, 1)), 'world')
+    spawn(NAME, sdf, '', Pose(Point(x1, y1, 0.85), Quaternion(0, 0, 0, 1)), 'world')
 length = max(0.1, math.hypot(x2 - x1, y2 - y1))
-print('Walking between (%.1f, %.1f) and (%.1f, %.1f) at %.1f m/s. Ctrl+C stops it.'
-      % (x1, y1, x2, y2, speed), flush=True)
+print(
+    'Walking between (%.1f, %.1f) and (%.1f, %.1f) at %.1f m/s. Ctrl+C stops it.' % (x1, y1, x2, y2, speed),
+    flush=True,
+)
 t0 = time.time()
 try:
     while True:
         s = (time.time() - t0) * speed % (2 * length)
         f = (s if s <= length else 2 * length - s) / length
-        place(Pose(Point(x1 + f * (x2 - x1), y1 + f * (y2 - y1), .85), Quaternion(0, 0, 0, 1)))
-        time.sleep(.05)
+        place(Pose(Point(x1 + f * (x2 - x1), y1 + f * (y2 - y1), 0.85), Quaternion(0, 0, 0, 1)))
+        time.sleep(0.05)
 except KeyboardInterrupt:
     print('Person stopped where it is; it stays an obstacle until removed.', flush=True)
 except rospy.ServiceException:

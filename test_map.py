@@ -1,4 +1,5 @@
 """Offline tests of the PCD -> 2D map converter with a synthetic tilted room."""
+
 import json
 import math
 import tempfile
@@ -14,9 +15,11 @@ FIELDS = 'x y z intensity normal_x normal_y normal_z curvature'.split()
 
 def write_pcd(path, xyz, mode='binary'):
     n = xyz.shape[0]
-    header = ('# .PCD v0.7\nVERSION 0.7\nFIELDS %s\nSIZE %s\nTYPE %s\nCOUNT %s\nWIDTH %d\nHEIGHT 1\n'
-              'VIEWPOINT 0 0 0 1 0 0 0\nPOINTS %d\nDATA %s\n'
-              % (' '.join(FIELDS), ' '.join(['4'] * 8), ' '.join(['F'] * 8), ' '.join(['1'] * 8), n, n, mode))
+    header = (
+        '# .PCD v0.7\nVERSION 0.7\nFIELDS %s\nSIZE %s\nTYPE %s\nCOUNT %s\nWIDTH %d\nHEIGHT 1\n'
+        'VIEWPOINT 0 0 0 1 0 0 0\nPOINTS %d\nDATA %s\n'
+        % (' '.join(FIELDS), ' '.join(['4'] * 8), ' '.join(['F'] * 8), ' '.join(['1'] * 8), n, n, mode)
+    )
     data = np.zeros((n, 8), dtype='<f4')
     data[:, :3] = xyz
     data[:, 3] = 50
@@ -32,16 +35,18 @@ def room(tilt_deg=10.0, lidar_height=0.8, seed=0, upside_down=False):
     """6 x 4 m room (x -1..5, y -2..2), a 0.5 m box at (3, 1), ceiling at 2.5 m."""
     rng = np.random.RandomState(seed)
     parts = []
+
     def surface(n, fx, fy, fz):
         parts.append(np.column_stack([fx(rng, n), fy(rng, n), fz(rng, n)]))
+
     u = lambda a, b: (lambda r, n: r.uniform(a, b, n))
     c = lambda v: (lambda r, n: np.full(n, v))
-    surface(60000, u(-1, 5), u(-2, 2), c(0.0))            # floor
-    surface(30000, u(-1, 5), u(-2, 2), c(2.5))            # ceiling (must be ignored)
+    surface(60000, u(-1, 5), u(-2, 2), c(0.0))  # floor
+    surface(30000, u(-1, 5), u(-2, 2), c(2.5))  # ceiling (must be ignored)
     for x in (-1.0, 5.0):
-        surface(8000, c(x), u(-2, 2), u(0, 2.5))          # end walls
+        surface(8000, c(x), u(-2, 2), u(0, 2.5))  # end walls
     for y in (-2.0, 2.0):
-        surface(12000, u(-1, 5), c(y), u(0, 2.5))         # side walls
+        surface(12000, u(-1, 5), c(y), u(0, 2.5))  # side walls
     surface(3000, u(2.75, 3.25), u(0.75, 1.25), u(0, 0.5))  # box obstacle
     world = np.concatenate(parts)
     world[:, :2] += rng.normal(0, 0.005, (world.shape[0], 2))
@@ -88,10 +93,10 @@ class MapTests(unittest.TestCase):
     def test_walls_box_occupied_inside_free_ceiling_ignored(self):
         image, report = self.build(10.0)
         # Coordinates are in the levelled start frame (same as the room within ~1 cm).
-        self.assertEqual(cell(report, image, 3.0, 1.0), m.OCCUPIED)       # box
-        self.assertEqual(cell(report, image, 1.0, -0.5), m.FREE)          # open floor
-        self.assertEqual(cell(report, image, 2.0, 1.99), m.OCCUPIED)      # side wall
-        self.assertEqual(cell(report, image, 4.99, 0.0), m.OCCUPIED)      # end wall
+        self.assertEqual(cell(report, image, 3.0, 1.0), m.OCCUPIED)  # box
+        self.assertEqual(cell(report, image, 1.0, -0.5), m.FREE)  # open floor
+        self.assertEqual(cell(report, image, 2.0, 1.99), m.OCCUPIED)  # side wall
+        self.assertEqual(cell(report, image, 4.99, 0.0), m.OCCUPIED)  # end wall
         self.assertEqual(cell(report, image, 7.0 - 1.0, 0.0), m.UNKNOWN)  # outside the room
         # A ceiling projected as obstacle would make the whole room black.
         self.assertGreater(report['cells']['free'], 5 * report['cells']['occupied'])
@@ -101,7 +106,7 @@ class MapTests(unittest.TestCase):
         self.assertTrue(report['start_frame_upside_down'])
         self.assertAlmostEqual(report['floor_tilt_deg'], 6.0, delta=1.0)
         self.assertAlmostEqual(report['start_height_above_floor_m'], 0.8, delta=0.05)
-        self.assertEqual(cell(report, image, 3.0, 1.0), m.OCCUPIED)   # same place as upright
+        self.assertEqual(cell(report, image, 3.0, 1.0), m.OCCUPIED)  # same place as upright
         self.assertEqual(cell(report, image, 1.0, -0.5), m.FREE)
 
     def test_ceiling_dominant_upright(self):

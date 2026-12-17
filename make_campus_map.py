@@ -4,6 +4,7 @@
 Usage: make_campus_map.py WORLD OUTPUT_DIR
 The map always comes from what Gazebo collides with, so the two cannot drift.
 """
+
 import math
 from pathlib import Path
 import sys
@@ -38,16 +39,23 @@ def occupied_cells(world):
                 ey = (abs(s) * sx + abs(c) * sy) / 2
                 cell = RES / 2 * (abs(c) + abs(s))
                 eps = 1e-6
-                for i in range(math.floor((cx - ex - ORIGIN[0]) / RES + eps),
-                               math.ceil((cx + ex - ORIGIN[0]) / RES - eps)):
-                    for j in range(math.floor((cy - ey - ORIGIN[1]) / RES + eps),
-                                   math.ceil((cy + ey - ORIGIN[1]) / RES - eps)):
+                for i in range(
+                    math.floor((cx - ex - ORIGIN[0]) / RES + eps),
+                    math.ceil((cx + ex - ORIGIN[0]) / RES - eps),
+                ):
+                    for j in range(
+                        math.floor((cy - ey - ORIGIN[1]) / RES + eps),
+                        math.ceil((cy + ey - ORIGIN[1]) / RES - eps),
+                    ):
                         # separating axis along the box axes: any overlap counts
-                        dx = ORIGIN[0] + (i + .5) * RES - cx
-                        dy = ORIGIN[1] + (j + .5) * RES - cy
-                        if (abs(c * dx + s * dy) < sx / 2 + cell - eps and
-                                abs(-s * dx + c * dy) < sy / 2 + cell - eps and
-                                0 <= i < WIDTH and 0 <= j < HEIGHT):
+                        dx = ORIGIN[0] + (i + 0.5) * RES - cx
+                        dy = ORIGIN[1] + (j + 0.5) * RES - cy
+                        if (
+                            abs(c * dx + s * dy) < sx / 2 + cell - eps
+                            and abs(-s * dx + c * dy) < sy / 2 + cell - eps
+                            and 0 <= i < WIDTH
+                            and 0 <= j < HEIGHT
+                        ):
                             cells.add((i, j))
     return cells
 
@@ -68,12 +76,14 @@ def reachable(cells):
 
 def main(world, output):
     free = reachable(occupied_cells(world))
-    data = bytes(254 if (i, HEIGHT - 1 - row) in free else 0
-                 for row in range(HEIGHT) for i in range(WIDTH))
+    data = bytes(254 if (i, HEIGHT - 1 - row) in free else 0 for row in range(HEIGHT) for i in range(WIDTH))
     Path(output, 'campus_map.pgm').write_bytes(b'P5\n%d %d\n255\n' % (WIDTH, HEIGHT) + data)
     Path(output, 'campus_map.yaml').write_bytes(
-        ('image: campus_map.pgm\nresolution: %g\norigin: [%g, %g, 0.0]\n'
-         'negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n' % ((RES,) + ORIGIN)).encode())
+        (
+            'image: campus_map.pgm\nresolution: %g\norigin: [%g, %g, 0.0]\n'
+            'negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n' % ((RES,) + ORIGIN)
+        ).encode()
+    )
     print('free cells:', len(free))
 
 

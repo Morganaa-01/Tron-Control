@@ -14,6 +14,7 @@ stdin commands (one per line):
   mode normal|tight   navigation mode (1.6.3, /tron/nav_mode, latched); the answer comes as
                       {"type": "mode", "mode": ..., "ok": ..., "msg": ...}
 """
+
 import json
 import math
 import sys
@@ -28,8 +29,18 @@ from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as NavPath
 from std_msgs.msg import Empty, String
 
-STATUS = {0: 'PENDING', 1: 'ACTIVE', 2: 'PREEMPTED', 3: 'SUCCEEDED', 4: 'ABORTED',
-          5: 'REJECTED', 6: 'PREEMPTING', 7: 'RECALLING', 8: 'RECALLED', 9: 'LOST'}
+STATUS = {
+    0: 'PENDING',
+    1: 'ACTIVE',
+    2: 'PREEMPTED',
+    3: 'SUCCEEDED',
+    4: 'ABORTED',
+    5: 'REJECTED',
+    6: 'PREEMPTING',
+    7: 'RECALLING',
+    8: 'RECALLED',
+    9: 'LOST',
+}
 lock = threading.Lock()
 
 
@@ -51,8 +62,14 @@ def send(pub, msg, wait=3.0):
     return True
 
 
-NODES = {'laserMapping': 'fastlio', 'tron_scan_odom': 'scan', 'tron_localizer': 'loc', 'move_base': 'planner',
-         'tron_guard': 'guard', 'tron_cmd_bridge': 'bridge'}
+NODES = {
+    'laserMapping': 'fastlio',
+    'tron_scan_odom': 'scan',
+    'tron_localizer': 'loc',
+    'move_base': 'planner',
+    'tron_guard': 'guard',
+    'tron_cmd_bridge': 'bridge',
+}
 
 
 def path_length(points):
@@ -64,9 +81,9 @@ class Live:
 
     def __init__(self, clock=time.time):
         self.clock = clock
-        self.pose = None          # (x, y) map, from /tron/pose
+        self.pose = None  # (x, y) map, from /tron/pose
         self.pose_t = 0.0
-        self.goal = None          # (x, y)
+        self.goal = None  # (x, y)
         self.goal_status = 'IDLE'
         self.plan_len = None
         self.plan_t = 0.0
@@ -75,14 +92,16 @@ class Live:
         self.odom_t = 0.0
         self.scan_t = 0.0
         self.guard = None
-        self.nodes = None         # set of running node keys, None = unknown
+        self.nodes = None  # set of running node keys, None = unknown
 
     def summary(self):
         now = self.clock()
         d = {'type': 'live', 'goal_status': self.goal_status, 'guard': self.guard}
         d['odom_age'] = round(now - self.odom_t, 1) if self.odom_t else None
         d['scan_age'] = round(now - self.scan_t, 1) if self.scan_t else None
-        d['plan_len'] = round(self.plan_len, 2) if self.plan_len is not None and now - self.plan_t < 5 else None
+        d['plan_len'] = (
+            round(self.plan_len, 2) if self.plan_len is not None and now - self.plan_t < 5 else None
+        )
         moving = now - self.cmd_t < 1.0
         d['v'] = round(self.cmd[0], 2) if moving else 0.0
         d['w'] = round(self.cmd[1], 2) if moving else 0.0
@@ -101,7 +120,7 @@ def running_nodes(names):
         for prefix, key in NODES.items():
             if base == prefix or base.startswith(prefix + '_'):
                 found.add(key)
-        if base == 'tron_sim':                    # simulation: odometry and scan come from tron_sim
+        if base == 'tron_sim':  # simulation: odometry and scan come from tron_sim
             found.update(('fastlio', 'scan'))
     return found
 
@@ -119,7 +138,7 @@ def init_message(x, y, yaw_deg, sigma_xy=0.0, sigma_yaw_deg=0.0):
     p.pose.pose.position.x, p.pose.pose.position.y = x, y
     p.pose.pose.orientation.z, p.pose.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
     cov = [0.0] * 36
-    cov[0] = cov[7] = sigma_xy ** 2
+    cov[0] = cov[7] = sigma_xy**2
     cov[35] = math.radians(sigma_yaw_deg) ** 2
     p.pose.covariance = cov
     return p
@@ -142,8 +161,13 @@ def main():
         key = (s.goal_id.id, s.status) if s else None
         if key != last['goal']:
             last['goal'] = key
-            out({'type': 'goal', 'status': STATUS.get(s.status, str(s.status)) if s else 'IDLE',
-                 'text': s.text if s else ''})
+            out(
+                {
+                    'type': 'goal',
+                    'status': STATUS.get(s.status, str(s.status)) if s else 'IDLE',
+                    'text': s.text if s else '',
+                }
+            )
 
     rospy.Subscriber('/tron/loc_status', String, on_loc, queue_size=5)
     rospy.Subscriber('/tron/guard', String, lambda m: out({'type': 'guard', 'text': m.data}), queue_size=5)
@@ -156,6 +180,7 @@ def main():
             return
         d['type'] = 'mode'
         out(d)
+
     rospy.Subscriber('/tron/nav_mode_state', String, on_mode_state, queue_size=2)
     rospy.Subscriber('/move_base/status', GoalStatusArray, on_status, queue_size=2)
     live = Live()

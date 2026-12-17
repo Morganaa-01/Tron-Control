@@ -1,4 +1,5 @@
 """1.6.1: localizer keeps a good pose, Kezdőpont button, live panel, clean close, no scans.pcd."""
+
 import importlib.util
 import math
 import re
@@ -14,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 class _Obj:
     """Stand-in for a ROS message: attributes appear on first use."""
+
     def __init__(self, *args, **kwargs):
         pass
 
@@ -28,9 +30,23 @@ class _Obj:
 def load_without_ros(path, name):
     """Import a ROS node file with rospy & friends stubbed (pure functions only)."""
     saved = {}
-    for m in ('rospy', 'rosgraph', 'tf2_ros', 'actionlib_msgs', 'actionlib_msgs.msg', 'geometry_msgs',
-              'geometry_msgs.msg', 'nav_msgs', 'nav_msgs.msg', 'sensor_msgs', 'sensor_msgs.msg',
-              'std_msgs', 'std_msgs.msg', 'visualization_msgs', 'visualization_msgs.msg'):
+    for m in (
+        'rospy',
+        'rosgraph',
+        'tf2_ros',
+        'actionlib_msgs',
+        'actionlib_msgs.msg',
+        'geometry_msgs',
+        'geometry_msgs.msg',
+        'nav_msgs',
+        'nav_msgs.msg',
+        'sensor_msgs',
+        'sensor_msgs.msg',
+        'std_msgs',
+        'std_msgs.msg',
+        'visualization_msgs',
+        'visualization_msgs.msg',
+    ):
         saved[m] = sys.modules.get(m)
         mod = types.ModuleType(m)
         mod.__getattr__ = lambda attr: _Obj
@@ -50,6 +66,7 @@ def load_without_ros(path, name):
 
 try:
     import numpy, yaml  # noqa: F401  (the localizer needs them)
+
     LOC = load_without_ros(HERE / 'tron_nav/scripts/tron_localizer.py', 'tron_localizer_161')
 except ImportError:
     LOC = None
@@ -61,6 +78,7 @@ D = math.radians
 @unittest.skipIf(LOC is None, 'numpy/yaml missing')
 class KeepPose(unittest.TestCase):
     """The 14:11 case: ④ while localized must not throw the good pose away."""
+
     args = dict(min_score=0.55, track_score=0.50, margin=0.05)
 
     def test_ambiguous_while_localized_keeps_current(self):
@@ -99,7 +117,9 @@ class KeepPose(unittest.TestCase):
         self.assertIn('Kezdopont', text)
         self.assertEqual(LOC.decide_global([(0.3, (0, 0, 0))], None, False, **self.args)[0], 'failed')
         self.assertEqual(LOC.decide_global([], None, False, **self.args)[0], 'failed')
-        self.assertEqual(LOC.decide_global([(0.9, (1, 2, 0)), (0.7, (4, 2, 0))], None, False, **self.args)[0], 'accept')
+        self.assertEqual(
+            LOC.decide_global([(0.9, (1, 2, 0)), (0.7, (4, 2, 0))], None, False, **self.args)[0], 'accept'
+        )
 
     def test_angle_diff_wraps(self):
         self.assertAlmostEqual(LOC.angle_diff(D(179), D(-179)), D(2), places=6)
@@ -114,12 +134,12 @@ class InitWindow(unittest.TestCase):
             self.assertAlmostEqual(yaw, D(25))
 
     def test_start_pose_sigma_gives_narrow_window(self):
-        xy, yaw = LOC.init_window(0.15 ** 2, D(7.5) ** 2)
+        xy, yaw = LOC.init_window(0.15**2, D(7.5) ** 2)
         self.assertAlmostEqual(xy, 0.3)
         self.assertAlmostEqual(yaw, D(15))
-        self.assertAlmostEqual(LOC.init_window(0.01 ** 2, D(1) ** 2)[0], 0.1)   # clamped
-        self.assertAlmostEqual(LOC.init_window(0.01 ** 2, D(1) ** 2)[1], D(5))
-        self.assertAlmostEqual(LOC.init_window(0.15 ** 2, 0.0)[1], D(25))
+        self.assertAlmostEqual(LOC.init_window(0.01**2, D(1) ** 2)[0], 0.1)  # clamped
+        self.assertAlmostEqual(LOC.init_window(0.01**2, D(1) ** 2)[1], D(5))
+        self.assertAlmostEqual(LOC.init_window(0.15**2, 0.0)[1], D(25))
 
     def test_max_jump_is_a_parameter(self):
         src = (HERE / 'tron_nav/scripts/tron_localizer.py').read_text(encoding='utf-8')
@@ -137,7 +157,12 @@ class StartPose(unittest.TestCase):
         self.assertEqual(parts[4:], ['0.15', '7.5'])
 
     def test_bad_start_refused(self):
-        for place in ({}, {'start': [0, 0]}, {'start': [float('nan'), 0, 0]}, {'start': [0, float('inf'), 0]}):
+        for place in (
+            {},
+            {'start': [0, 0]},
+            {'start': [float('nan'), 0, 0]},
+            {'start': [0, float('inf'), 0]},
+        ):
             with self.assertRaises(ValueError):
                 nav_panel.start_pose_command(place)
 
@@ -177,21 +202,32 @@ class LivePanel(unittest.TestCase):
         self.assertEqual(d['plan_len'], 7.0)
         self.assertEqual((d['v'], d['w'], d['remaining']), (0.2, -0.1, 5.0))
         self.assertEqual(d['nodes'], ['fastlio', 'loc'])
-        now[0] = 110.0                       # old plan and old command disappear
+        now[0] = 110.0  # old plan and old command disappear
         d = live.summary()
         self.assertIsNone(d['plan_len'])
         self.assertEqual((d['v'], d['w']), (0.0, 0.0))
 
     def test_running_nodes(self):
         names = ['/laserMapping', '/tron_localizer', '/move_base', '/tron_guard', '/rosout']
-        self.assertEqual(STATUS.running_nodes(names) & {'fastlio', 'loc', 'planner', 'guard'},
-                         {'fastlio', 'loc', 'planner', 'guard'})
+        self.assertEqual(
+            STATUS.running_nodes(names) & {'fastlio', 'loc', 'planner', 'guard'},
+            {'fastlio', 'loc', 'planner', 'guard'},
+        )
         self.assertNotIn('bridge', STATUS.running_nodes(names))
         self.assertTrue({'fastlio', 'scan'} <= STATUS.running_nodes(['/tron_sim']))
 
     def test_lines_cover_every_stage(self):
-        live = {'nodes': ['fastlio', 'scan', 'loc', 'planner', 'guard'], 'odom_age': 0.1, 'scan_age': 0.2,
-                'goal_status': 'ACTIVE', 'plan_len': 3.2, 'v': 0.2, 'w': 0.0, 'remaining': 2.5, 'guard': 'clear'}
+        live = {
+            'nodes': ['fastlio', 'scan', 'loc', 'planner', 'guard'],
+            'odom_age': 0.1,
+            'scan_age': 0.2,
+            'goal_status': 'ACTIVE',
+            'plan_len': 3.2,
+            'v': 0.2,
+            'w': 0.0,
+            'remaining': 2.5,
+            'guard': 'clear',
+        }
         lines = nav_panel.live_lines(live, {'localized': True, 'score': 0.78, 'pose': [0.1, 0.2, 0.0]}, '')
         self.assertEqual(set(lines), {k for k, _, _ in nav_panel.LIVE_STAGES})
         self.assertIn('0.78', lines['loc'][0])

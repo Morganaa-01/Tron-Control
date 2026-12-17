@@ -7,6 +7,7 @@ topic for its own limits. The result goes to /tron/nav_mode_state (latched JSON)
 {"mode": "tight", "ok": true, "msg": "..."} - TRON Control shows it next to the switch.
 Starts in ~mode (default normal) once move_base is up.
 """
+
 import json
 import threading
 
@@ -16,6 +17,7 @@ from std_msgs.msg import String
 
 import os as _os
 import sys as _sys
+
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import nav_modes  # noqa: E402
 
@@ -35,15 +37,34 @@ class ModeSwitch:
                 nav_modes.check(mode)
                 for server, params in nav_modes.reconfigure_targets(mode):
                     Client(server, timeout=wait).update_configuration(params)
-            except Exception as ex:     # unknown mode, move_base not up, ...
+            except Exception as ex:  # unknown mode, move_base not up, ...
                 rospy.logwarn('tron_mode: %s', ex)
-                self.pub.publish(String(json.dumps({'mode': self.mode or 'normal', 'ok': False,
-                                                    'msg': 'mode %s failed: %s' % (mode, ex)})))
+                self.pub.publish(
+                    String(
+                        json.dumps(
+                            {
+                                'mode': self.mode or 'normal',
+                                'ok': False,
+                                'msg': 'mode %s failed: %s' % (mode, ex),
+                            }
+                        )
+                    )
+                )
                 return
             self.mode = mode
             rospy.loginfo('tron_mode: %s', mode)
-            self.pub.publish(String(json.dumps({'mode': mode, 'ok': True, 'msg': 'mode %s active, real gap >= %.2f m'
-                                                % (mode, nav_modes.min_gap_to_real_body(mode))})))
+            self.pub.publish(
+                String(
+                    json.dumps(
+                        {
+                            'mode': mode,
+                            'ok': True,
+                            'msg': 'mode %s active, real gap >= %.2f m'
+                            % (mode, nav_modes.min_gap_to_real_body(mode)),
+                        }
+                    )
+                )
+            )
 
 
 if __name__ == '__main__':

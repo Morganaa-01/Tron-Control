@@ -1,4 +1,5 @@
 """1.5.8: place packages, navigation tab commands, responsive window."""
+
 import os
 import shlex
 import unittest
@@ -18,8 +19,12 @@ class Places(unittest.TestCase):
             for name in ('map.yaml', 'nav.yaml', 'keepout.yaml'):
                 self.assertTrue((folder / name).is_file(), folder / name)
             for yaml_name in ('map.yaml', 'nav.yaml'):
-                image = [l.split(':', 1)[1].strip() for l in (folder / yaml_name).read_text().splitlines() if l.startswith('image:')][0]
-                self.assertNotIn('/', image)              # relative to the place folder
+                image = [
+                    l.split(':', 1)[1].strip()
+                    for l in (folder / yaml_name).read_text().splitlines()
+                    if l.startswith('image:')
+                ][0]
+                self.assertNotIn('/', image)  # relative to the place folder
                 self.assertTrue((folder / image).is_file())
             self.assertEqual(len(p['start']), 3)
             self.assertGreater(p['fence'], 0)
@@ -39,30 +44,48 @@ class Places(unittest.TestCase):
 
 class Commands(unittest.TestCase):
     def test_robot_commands_quoted(self):
-        self.assertEqual(nav_panel.robot_nav_command('lab'), 'bash ~/tron_ws/tron_nav/tools/start_nav.sh place:=lab')
+        self.assertEqual(
+            nav_panel.robot_nav_command('lab'), 'bash ~/tron_ws/tron_nav/tools/start_nav.sh place:=lab'
+        )
         self.assertIn("'place:=x;rm -rf'", nav_panel.robot_nav_command('x;rm -rf'))
-        self.assertEqual(nav_panel.robot_bridge_command(3.0), 'FENCE=3 bash ~/tron_ws/tron_nav/tools/start_bridge.sh')
+        self.assertEqual(
+            nav_panel.robot_bridge_command(3.0), 'FENCE=3 bash ~/tron_ws/tron_nav/tools/start_bridge.sh'
+        )
         with self.assertRaises(ValueError):
             nav_panel.robot_bridge_command('3; reboot')
 
     def test_bridge_keeps_all_safety_flags(self):
         text = (HERE / 'tron_nav/tools/start_bridge.sh').read_text(encoding='utf-8')
-        for flag in ('--require-localized', '--walk-mode-first', '--fence', '--max-x ${MAX_X:-0.3}', '--deadband-x'):
+        for flag in (
+            '--require-localized',
+            '--walk-mode-first',
+            '--fence',
+            '--max-x ${MAX_X:-0.3}',
+            '--deadband-x',
+        ):
             self.assertIn(flag, text)
 
     def test_sim_command_uses_own_master(self):
         place = {'id': 'campus', 'start': [-12.8, -2.3, 0.0]}
         cmd = nav_panel.sim_command(place)
         self.assertIn('ROS_MASTER_URI=http://127.0.0.1:%d' % nav_panel.SIM_MASTER_PORT, cmd)
-        self.assertIn('roslaunch -p %d tron_nav tron_sim.launch place:=campus' % nav_panel.SIM_MASTER_PORT, cmd)
+        self.assertIn(
+            'roslaunch -p %d tron_nav tron_sim.launch place:=campus' % nav_panel.SIM_MASTER_PORT, cmd
+        )
         self.assertIn("'start:=[-12.8, -2.3, 0]'", cmd)
         self.assertNotEqual(nav_panel.SIM_MASTER_PORT, 11311)
 
     def test_deploy_archive_contents(self):
         import io, tarfile
+
         names = tarfile.open(fileobj=io.BytesIO(nav_panel.deploy_archive())).getnames()
-        for must in ('tron_nav/places/lab/nav.pgm', 'tron_nav/scripts/tron_guard.py',
-                     'tron_nav/tools/start_bridge.sh', 'bridge/tron_cmd_bridge.py', 'bridge/test_bridge.py'):
+        for must in (
+            'tron_nav/places/lab/nav.pgm',
+            'tron_nav/scripts/tron_guard.py',
+            'tron_nav/tools/start_bridge.sh',
+            'bridge/tron_cmd_bridge.py',
+            'bridge/test_bridge.py',
+        ):
             self.assertIn(must, names)
         self.assertFalse(any('__pycache__' in n for n in names))
 
@@ -71,6 +94,7 @@ class SelfMatch(unittest.TestCase):
     def test_mapping_check_does_not_match_itself(self):
         # pgrep -f sees the ssh/bash command line that contains the check itself
         import subprocess, shutil
+
         source = (HERE / 'nav_panel.py').read_text(encoding='utf-8')
         self.assertIn('pgrep -f "[l]aserMapping"', source)
         self.assertNotIn('pgrep -f laserMapping', source)
@@ -89,6 +113,7 @@ class Gui(unittest.TestCase):
     def test_window_fits_small_screen_and_tab_exists(self):
         import tkinter as tk
         import tron_control
+
         root = tk.Tk()
         try:
             root.winfo_screenwidth = lambda: 1366

@@ -18,6 +18,7 @@ Memory rules (pure functions, tested without ROS):
 * a remembered point inside the robot's own footprint is dropped: the robot stands there, so it
   is gone (a person who stepped away, odometry slip). Otherwise the planner would be stuck.
 """
+
 import math
 
 import numpy as np
@@ -26,7 +27,7 @@ try:
     import rospy
     import tf2_ros
     from sensor_msgs.msg import LaserScan
-except ImportError:          # unit tests without ROS
+except ImportError:  # unit tests without ROS
     rospy = None
 
 
@@ -49,8 +50,18 @@ def inside_footprint(b, footprint):
     return (np.abs(b[:, 0]) < fx) & (np.abs(b[:, 1]) < fy)
 
 
-def update_memory(mem, scan_pts, pose, now, blind, near=1.2, memory_s=10.0, blind_keep_s=30.0, cap=4000,
-                  footprint=(0.20, 0.15)):
+def update_memory(
+    mem,
+    scan_pts,
+    pose,
+    now,
+    blind,
+    near=1.2,
+    memory_s=10.0,
+    blind_keep_s=30.0,
+    cap=4000,
+    footprint=(0.20, 0.15),
+):
     """mem: Nx3 (x, y odom, time). scan_pts: Mx2 live obstacle points (body). Returns the new memory."""
     if len(mem):
         b = to_body(mem[:, :2], pose)
@@ -60,8 +71,11 @@ def update_memory(mem, scan_pts, pose, now, blind, near=1.2, memory_s=10.0, blin
     if len(scan_pts):
         close = scan_pts[np.hypot(scan_pts[:, 0], scan_pts[:, 1]) < near]
         if len(close):
-            mem = np.vstack([mem, np.c_[to_odom(close, pose), np.full(len(close), now)]]) if len(mem) else \
-                np.c_[to_odom(close, pose), np.full(len(close), now)]
+            mem = (
+                np.vstack([mem, np.c_[to_odom(close, pose), np.full(len(close), now)]])
+                if len(mem)
+                else np.c_[to_odom(close, pose), np.full(len(close), now)]
+            )
     if len(mem) > cap:
         mem = mem[-cap:]
     return mem if len(mem) else np.zeros((0, 3))
@@ -90,7 +104,9 @@ class ScanMemory:
         self.blind = rospy.get_param('~blind_range', 0.50)
         self.memory_s = rospy.get_param('~memory_s', 10.0)
         self.blind_keep_s = rospy.get_param('~blind_keep_s', 30.0)
-        self.footprint = tuple(rospy.get_param('~footprint', [0.20, 0.15]))   # surely inside the body, half sizes
+        self.footprint = tuple(
+            rospy.get_param('~footprint', [0.20, 0.15])
+        )  # surely inside the body, half sizes
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         self.mem = np.zeros((0, 3))
         self.tf_buf = tf2_ros.Buffer()
@@ -105,8 +121,11 @@ class ScanMemory:
             except (tf2_ros.LookupException, tf2_ros.ExtrapolationException, tf2_ros.ConnectivityException):
                 continue
             q = t.transform.rotation
-            return (t.transform.translation.x, t.transform.translation.y,
-                    math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+            return (
+                t.transform.translation.x,
+                t.transform.translation.y,
+                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)),
+            )
         return None
 
     def on_scan(self, m):
@@ -119,15 +138,23 @@ class ScanMemory:
         out.header = m.header
         out.angle_min, out.angle_max, out.angle_increment = m.angle_min, m.angle_max, m.angle_increment
         out.time_increment, out.scan_time = m.time_increment, m.scan_time
-        out.range_min, out.range_max = 0.0, m.range_max      # short remembered ranges must pass
+        out.range_min, out.range_max = 0.0, m.range_max  # short remembered ranges must pass
         if pose is None:
             out.ranges = list(m.ranges)
         else:
-            self.mem = update_memory(self.mem, pts, pose, rospy.get_time(), self.blind,
-                                     memory_s=self.memory_s, blind_keep_s=self.blind_keep_s,
-                                     footprint=self.footprint)
-            out.ranges = merge_ranges(m.ranges, m.angle_min, m.angle_increment,
-                                      blind_points(self.mem, pose, self.blind)).tolist()
+            self.mem = update_memory(
+                self.mem,
+                pts,
+                pose,
+                rospy.get_time(),
+                self.blind,
+                memory_s=self.memory_s,
+                blind_keep_s=self.blind_keep_s,
+                footprint=self.footprint,
+            )
+            out.ranges = merge_ranges(
+                m.ranges, m.angle_min, m.angle_increment, blind_points(self.mem, pose, self.blind)
+            ).tolist()
         self.pub.publish(out)
 
 

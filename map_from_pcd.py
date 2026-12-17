@@ -17,6 +17,7 @@ usage:
   python3 map_from_pcd.py scans.pcd [scans_2.pcd ...] [--out NAME] [--resolution 0.05]
 Output: NAME.pgm, NAME.yaml, NAME_report.json (existing files are never overwritten).
 """
+
 import argparse
 import json
 import math
@@ -30,8 +31,18 @@ except ImportError:  # pragma: no cover - reported to the user
     np = None
 
 FREE, UNKNOWN, OCCUPIED = 254, 205, 0
-TYPES = {('F', 4): 'f4', ('F', 8): 'f8', ('I', 1): 'i1', ('I', 2): 'i2', ('I', 4): 'i4',
-         ('I', 8): 'i8', ('U', 1): 'u1', ('U', 2): 'u2', ('U', 4): 'u4', ('U', 8): 'u8'}
+TYPES = {
+    ('F', 4): 'f4',
+    ('F', 8): 'f8',
+    ('I', 1): 'i1',
+    ('I', 2): 'i2',
+    ('I', 4): 'i4',
+    ('I', 8): 'i8',
+    ('U', 1): 'u1',
+    ('U', 2): 'u2',
+    ('U', 4): 'u4',
+    ('U', 8): 'u8',
+}
 CHUNK = 4000000
 
 
@@ -98,19 +109,26 @@ def load_xyz(path):
             position += count
         with open(str(path), 'rb') as f:
             skip = f.read(offset).count(b'\n')
-        raw = np.loadtxt(str(path), skiprows=skip, usecols=(column['x'], column['y'], column['z']),
-                         dtype=np.float64, ndmin=2)
+        raw = np.loadtxt(
+            str(path),
+            skiprows=skip,
+            usecols=(column['x'], column['y'], column['z']),
+            dtype=np.float64,
+            ndmin=2,
+        )
         data = np.zeros(raw.shape[0], dtype=[('x', 'f8'), ('y', 'f8'), ('z', 'f8')])
         data['x'], data['y'], data['z'] = raw[:, 0], raw[:, 1], raw[:, 2]
         return data, data.shape[0]
-    raise MapError('PCD DATA %s is not supported (use binary or ascii; '
-                   'convert binary_compressed with pcl_convert_pcd_ascii_binary)' % mode)
+    raise MapError(
+        'PCD DATA %s is not supported (use binary or ascii; '
+        'convert binary_compressed with pcl_convert_pcd_ascii_binary)' % mode
+    )
 
 
 def chunks(sources):
     for data, n in sources:
         for start in range(0, n, CHUNK):
-            part = data[start:start + CHUNK]
+            part = data[start : start + CHUNK]
             xyz = np.empty((part.shape[0], 3), dtype=np.float64)
             xyz[:, 0] = part['x']
             xyz[:, 1] = part['y']
@@ -146,8 +164,7 @@ def _refine(points, normal, d, threshold):
     return normal, d
 
 
-def fit_floor(points, max_tilt_deg=40.0, sensor_height=(0.2, 1.4), threshold=0.05,
-              iterations=3000, seed=1):
+def fit_floor(points, max_tilt_deg=40.0, sensor_height=(0.2, 1.4), threshold=0.05, iterations=3000, seed=1):
     """Return (normal, d, inlier_fraction, inverted): floor plane n.p + d = 0, d > 0.
 
     n points from the floor toward the LiDAR start position (origin of camera_init), so d is
@@ -173,7 +190,7 @@ def fit_floor(points, max_tilt_deg=40.0, sensor_height=(0.2, 1.4), threshold=0.0
     best = {}
     for _ in range(iterations):
         i = rng.randint(0, points.shape[0])
-        group = order[bounds[inverse[i]]:bounds[inverse[i] + 1]]
+        group = order[bounds[inverse[i]] : bounds[inverse[i] + 1]]
         if group.shape[0] < 3:
             continue
         a, b, c = points[group[rng.randint(0, group.shape[0], 3)]]
@@ -192,8 +209,10 @@ def fit_floor(points, max_tilt_deg=40.0, sensor_height=(0.2, 1.4), threshold=0.0
         if side not in best or score > best[side][0]:
             best[side] = (score, normal, d)
     if not best:
-        raise MapError('No floor plane found %.1f-%.1f m from the start point within %.0f degrees '
-                       'of level. Check the PCD or widen --sensor-height.' % (low, high, max_tilt_deg))
+        raise MapError(
+            'No floor plane found %.1f-%.1f m from the start point within %.0f degrees '
+            'of level. Check the PCD or widen --sensor-height.' % (low, high, max_tilt_deg)
+        )
     score, normal, d = max(best.values(), key=lambda item: item[0])
     normal, d = _refine(points, normal, d, threshold)
     if d < 0:
@@ -223,8 +242,18 @@ def levelling_rotation(normal):
     return np.eye(3) + s * kx + (1 - c) * kx.dot(kx)
 
 
-def build_map(paths, resolution=0.05, min_height=0.15, max_height=1.5, floor_band=0.08,
-              min_points=3, margin=1.0, max_cells=60000000, max_tilt=40.0, sensor_height=(0.2, 1.4)):
+def build_map(
+    paths,
+    resolution=0.05,
+    min_height=0.15,
+    max_height=1.5,
+    floor_band=0.08,
+    min_points=3,
+    margin=1.0,
+    max_cells=60000000,
+    max_tilt=40.0,
+    sensor_height=(0.2, 1.4),
+):
     if np is None:
         raise MapError('numpy is missing. On the Dell: sudo apt install python3-numpy')
     if not (0.01 <= resolution <= 1.0):
@@ -269,17 +298,25 @@ def build_map(paths, resolution=0.05, min_height=0.15, max_height=1.5, floor_ban
     image = grid.reshape(height, width)[::-1]  # pgm row 0 is the top (largest y)
     tilt = math.degrees(math.acos(max(-1.0, min(1.0, abs(float(normal[2]))))))
     report = {
-        'format': 'tron-2dmap-1', 'inputs': [str(p) for p in paths], 'points_total': int(total),
-        'points_used': used, 'resolution_m': resolution, 'size_cells': [width, height],
+        'format': 'tron-2dmap-1',
+        'inputs': [str(p) for p in paths],
+        'points_total': int(total),
+        'points_used': used,
+        'resolution_m': resolution,
+        'size_cells': [width, height],
         'origin_m': [round(float(xmin), 4), round(float(ymin), 4), 0.0],
         'floor_normal_in_start_frame': [round(float(v), 5) for v in normal],
-        'floor_tilt_deg': round(tilt, 2), 'start_height_above_floor_m': round(float(d), 3),
+        'floor_tilt_deg': round(tilt, 2),
+        'start_height_above_floor_m': round(float(d), 3),
         'start_frame_upside_down': inverted,
         'floor_inlier_fraction': round(fraction, 3),
         'heights_m': {'floor_band': floor_band, 'obstacle_min': min_height, 'obstacle_max': max_height},
         'min_points_per_occupied_cell': min_points,
-        'cells': {'occupied': int((grid == OCCUPIED).sum()), 'free': int((grid == FREE).sum()),
-                  'unknown': int((grid == UNKNOWN).sum())},
+        'cells': {
+            'occupied': int((grid == OCCUPIED).sum()),
+            'free': int((grid == FREE).sum()),
+            'unknown': int((grid == UNKNOWN).sum()),
+        },
     }
     return image, report
 
@@ -305,8 +342,10 @@ def write_map(image, report, base):
         f.write(np.ascontiguousarray(image, dtype=np.uint8).tobytes())
     x, y, _ = report['origin_m']
     with open(str(yaml), 'x') as f:
-        f.write('image: %s\nresolution: %g\norigin: [%.4f, %.4f, 0.0]\nnegate: 0\n'
-                'occupied_thresh: 0.65\nfree_thresh: 0.196\n' % (pgm.name, report['resolution_m'], x, y))
+        f.write(
+            'image: %s\nresolution: %g\norigin: [%.4f, %.4f, 0.0]\nnegate: 0\n'
+            'occupied_thresh: 0.65\nfree_thresh: 0.196\n' % (pgm.name, report['resolution_m'], x, y)
+        )
     report = dict(report, pgm=str(pgm), yaml=str(yaml))
     with open(str(info), 'x') as f:
         json.dump(report, f, indent=2)
@@ -320,10 +359,13 @@ def summary(report):
         '2D map: %s' % report['pgm'],
         '  %d x %d cells, %.2f m/cell (%.1f x %.1f m)' % (w, h, r, w * r, h * r),
         '  floor tilt corrected: %.1f deg; start point %.2f m above the floor; floor fit %.0f %%'
-        % (report['floor_tilt_deg'], report['start_height_above_floor_m'],
-           100 * report['floor_inlier_fraction']),
-        '  occupied %d, free %d, unknown %d cells' % (report['cells']['occupied'],
-                                                       report['cells']['free'], report['cells']['unknown']),
+        % (
+            report['floor_tilt_deg'],
+            report['start_height_above_floor_m'],
+            100 * report['floor_inlier_fraction'],
+        ),
+        '  occupied %d, free %d, unknown %d cells'
+        % (report['cells']['occupied'], report['cells']['free'], report['cells']['unknown']),
         '  start point of the mapping run = map (0, 0)',
     ]
     if report.get('start_frame_upside_down'):
@@ -334,7 +376,9 @@ def summary(report):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument('pcd', nargs='+', help='scans.pcd or the scans_*.pcd parts of one recording')
     parser.add_argument('--out', help='output path without extension (default: next to the first PCD)')
     parser.add_argument('--resolution', type=float, default=0.05)
@@ -342,17 +386,29 @@ def main(argv=None):
     parser.add_argument('--max-height', type=float, default=1.5)
     parser.add_argument('--min-points', type=int, default=3)
     parser.add_argument('--max-tilt', type=float, default=40.0)
-    parser.add_argument('--sensor-height', type=float, nargs=2, default=(0.2, 1.4), metavar=('MIN', 'MAX'),
-                        help='plausible LiDAR height above the floor at the start (m)')
+    parser.add_argument(
+        '--sensor-height',
+        type=float,
+        nargs=2,
+        default=(0.2, 1.4),
+        metavar=('MIN', 'MAX'),
+        help='plausible LiDAR height above the floor at the start (m)',
+    )
     args = parser.parse_args(argv)
     paths = [Path(p).expanduser().resolve() for p in args.pcd]
     first = paths[0]
     default = first.parent / ((first.parent.name if first.stem.startswith('scans') else first.stem) + '_2d')
     base = Path(args.out).expanduser() if args.out else default
     try:
-        image, report = build_map(paths, args.resolution, args.min_height, args.max_height,
-                                  min_points=args.min_points, max_tilt=args.max_tilt,
-                                  sensor_height=tuple(args.sensor_height))
+        image, report = build_map(
+            paths,
+            args.resolution,
+            args.min_height,
+            args.max_height,
+            min_points=args.min_points,
+            max_tilt=args.max_tilt,
+            sensor_height=tuple(args.sensor_height),
+        )
         report = write_map(image, report, base)
     except (MapError, OSError, ValueError) as exc:
         print('ERROR: %s' % exc, file=sys.stderr)

@@ -14,13 +14,19 @@ tight  = for corridors and slaloms: the footprint (itself 6-8 cm larger than the
 
 MODES = {
     'normal': {
-        'padding': 0.05, 'inflation_radius': 0.70, 'cost_scaling_factor': 3.0,
-        'occdist_scale': 0.1, 'max_vel_theta': 0.5,
+        'padding': 0.05,
+        'inflation_radius': 0.70,
+        'cost_scaling_factor': 3.0,
+        'occdist_scale': 0.1,
+        'max_vel_theta': 0.5,
         'guard': {'margin': 0.04, 'front_reach': 0.80, 'front_band': 0.04, 'arc_s': 1.4},
     },
     'tight': {
-        'padding': 0.03, 'inflation_radius': 0.55, 'cost_scaling_factor': 5.0,
-        'occdist_scale': 0.07, 'max_vel_theta': 0.4,
+        'padding': 0.03,
+        'inflation_radius': 0.55,
+        'cost_scaling_factor': 5.0,
+        'occdist_scale': 0.07,
+        'max_vel_theta': 0.4,
         'guard': {'margin': 0.03, 'front_reach': 0.65, 'front_band': 0.03, 'arc_s': 1.1},
     },
 }

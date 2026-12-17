@@ -1,4 +1,5 @@
 """1.5.7: clock check before LiDAR, survey summary, still-countdown before FAST-LIO."""
+
 import threading
 import unittest
 from unittest.mock import MagicMock, Mock, patch
@@ -45,13 +46,17 @@ class SurveyTests(unittest.TestCase):
         self.assertEqual(items['velocity'], (False, 'NONE'))
 
     def test_lidar_only_and_unreachable_master(self):
-        lidar_only = REPORT.replace('/Odometry  ', '/Other  ').replace('  camera_init -> body1 (dynamic)\n', '  (no transforms)\n')
+        lidar_only = REPORT.replace('/Odometry  ', '/Other  ').replace(
+            '  camera_init -> body1 (dynamic)\n', '  (no transforms)\n'
+        )
         items = {k: (ok, d) for k, ok, d in robot_probe.summarize(lidar_only)}
         self.assertFalse(items['odometry'][0])
         self.assertIn('no messages', items['odometry'][1])
         self.assertEqual(items['tf'], (False, 'NONE'))
-        self.assertEqual(robot_probe.summarize('master unreachable: refused'),
-                         [('master', False, 'ROS master unreachable')])
+        self.assertEqual(
+            robot_probe.summarize('master unreachable: refused'),
+            [('master', False, 'ROS master unreachable')],
+        )
 
     def test_text_both_languages(self):
         text = c.survey_text(robot_probe.summarize(REPORT))
@@ -93,7 +98,11 @@ class ClockTests(unittest.TestCase):
             launch.assert_not_called()
         kinds = [call.args[0] for call in app.emit.call_args_list]
         self.assertIn('clock_offer', kinds)
-        status = [call.args for call in app.emit.call_args_list if call.args[0] == 'status' and call.args[1] == 'lidar']
+        status = [
+            call.args
+            for call in app.emit.call_args_list
+            if call.args[0] == 'status' and call.args[1] == 'lidar'
+        ]
         self.assertTrue(status[-1][2].startswith('!'))  # red
 
     def test_good_clock_starts_lidar(self):
@@ -101,8 +110,9 @@ class ClockTests(unittest.TestCase):
         app.remote = Mock(side_effect=lambda ip, cmd, timeout=20: str(c.time.time()) if 'date' in cmd else '')
         app.log_dir = MagicMock()
         app.process_logs = {}
-        with patch.object(c.subprocess, 'Popen') as launch, patch.object(c.threading, 'Thread'), \
-                patch.object(c.time, 'sleep'):
+        with patch.object(c.subprocess, 'Popen') as launch, patch.object(c.threading, 'Thread'), patch.object(
+            c.time, 'sleep'
+        ):
             app.open_process_terminal = Mock()
             launch.return_value.poll.return_value = None
             app.node = Mock(side_effect=[False, True])

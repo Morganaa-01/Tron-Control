@@ -15,6 +15,7 @@ It replaces the robot + LiDAR + tron_scan_odom:
 The odom frame starts at the robot's start pose, like FAST-LIO, so the localizer must find
 map -> odom itself (from /initialpose), exactly as on the robot.
 """
+
 import math
 import os
 import threading
@@ -29,16 +30,20 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Empty, String
 from visualization_msgs.msg import Marker, MarkerArray
 
-from tron_localizer import read_pgm, compose, inverse   # same package
+from tron_localizer import read_pgm, compose, inverse  # same package
 
 
 class Sim:
     def __init__(self):
         yaml_path = rospy.get_param('~map_yaml')
         meta = yaml.safe_load(open(yaml_path))
-        img_path = meta['image'] if os.path.isabs(meta['image']) else os.path.join(os.path.dirname(yaml_path), meta['image'])
+        img_path = (
+            meta['image']
+            if os.path.isabs(meta['image'])
+            else os.path.join(os.path.dirname(yaml_path), meta['image'])
+        )
         p = 1.0 - read_pgm(img_path)
-        self.walls = np.flipud(p > meta.get('occupied_thresh', 0.65))   # row 0 = min y
+        self.walls = np.flipud(p > meta.get('occupied_thresh', 0.65))  # row 0 = min y
         self.res = float(meta['resolution'])
         self.ox, self.oy = float(meta['origin'][0]), float(meta['origin'][1])
         self.h, self.w = self.walls.shape
@@ -47,7 +52,7 @@ class Sim:
         self.rebuild()
         start = rospy.get_param('~start', [0.1, 0.2, 0.0])
         self.truth = (float(start[0]), float(start[1]), math.radians(float(start[2])))
-        self.odom_origin = self.truth                     # odom frame = start pose (like FAST-LIO)
+        self.odom_origin = self.truth  # odom frame = start pose (like FAST-LIO)
         self.min_x = rospy.get_param('~min_x', 0.3)
         self.deadband_x = rospy.get_param('~deadband_x', 0.12)
         self.max_x = rospy.get_param('~max_x', 0.3)
@@ -55,10 +60,12 @@ class Sim:
         self.max_z = rospy.get_param('~max_z', 0.5)
         self.tau = rospy.get_param('~tau', 0.3)
         self.beams = int(rospy.get_param('~beams', 720))
-        self.range_min = rospy.get_param('~range_min', 0.45)   # like the real LiDAR: nothing closer is reported
+        self.range_min = rospy.get_param(
+            '~range_min', 0.45
+        )  # like the real LiDAR: nothing closer is reported
         self.noise = rospy.get_param('~noise', 0.01)
-        self.footprint = (0.32, 0.28)        # collision box = the planning footprint (stricter than the body)
-        self.body = tuple(rospy.get_param('~body', [0.25, 0.22]))   # real body half sizes for MINCLEAR
+        self.footprint = (0.32, 0.28)  # collision box = the planning footprint (stricter than the body)
+        self.body = tuple(rospy.get_param('~body', [0.25, 0.22]))  # real body half sizes for MINCLEAR
         self.min_clear = float('inf')
         self.last_clear_pub = -1e9
         self.cmd = (0.0, 0.0)
@@ -69,7 +76,7 @@ class Sim:
         self.tfb = tf2_ros.TransformBroadcaster()
         self.pub_odom = rospy.Publisher('/tron/odom', Odometry, queue_size=10)
         self.pub_scan = rospy.Publisher('/tron/scan', LaserScan, queue_size=2)
-        self.pub_scan_obs = rospy.Publisher('/tron/scan_obs', LaserScan, queue_size=2)   # same scan (1.6.2)
+        self.pub_scan_obs = rospy.Publisher('/tron/scan_obs', LaserScan, queue_size=2)  # same scan (1.6.2)
         self.pub_truth = rospy.Publisher('/tron_sim/truth', PoseStamped, queue_size=5)
         self.pub_boxes = rospy.Publisher('/tron_sim/boxes', MarkerArray, queue_size=1, latch=True)
         self.pub_ev = rospy.Publisher('/tron_sim/events', String, queue_size=10)
@@ -87,7 +94,7 @@ class Sim:
         for bx, by, size in self.boxes:
             x0, x1 = int((bx - size / 2 - self.ox) / self.res), int((bx + size / 2 - self.ox) / self.res)
             y0, y1 = int((by - size / 2 - self.oy) / self.res), int((by + size / 2 - self.oy) / self.res)
-            g[max(0, y0):min(self.h, y1 + 1), max(0, x0):min(self.w, x1 + 1)] = True
+            g[max(0, y0) : min(self.h, y1 + 1), max(0, x0) : min(self.w, x1 + 1)] = True
         self.grid = g
 
     def on_click(self, m):
@@ -153,11 +160,11 @@ class Sim:
 
     def shaped(self):
         x, z = self.cmd
-        if rospy.get_time() - self.cmd_time > 0.3:      # bridge watchdog
+        if rospy.get_time() - self.cmd_time > 0.3:  # bridge watchdog
             return 0.0, 0.0
         x = 0.0 if abs(x) < self.deadband_x else math.copysign(min(max(abs(x), self.min_x), self.max_x), x)
         z = 0.0 if abs(z) < 0.02 else math.copysign(min(max(abs(z), self.min_z), self.max_z), z)
-        return x, z         # 1.6.3: backwards too (only tron_guard backs out; the planner has min_vel_x 0)
+        return x, z  # 1.6.3: backwards too (only tron_guard backs out; the planner has min_vel_x 0)
 
     def colliding(self, pose):
         fx, fy = self.footprint
@@ -177,7 +184,11 @@ class Sim:
         vx = self.vel[0] + a * (tx - self.vel[0])
         wz = self.vel[1] + a * (tz - self.vel[1])
         x, y, th = self.truth
-        nxt = (x + vx * math.cos(th) * dt, y + vx * math.sin(th) * dt, math.atan2(math.sin(th + wz * dt), math.cos(th + wz * dt)))
+        nxt = (
+            x + vx * math.cos(th) * dt,
+            y + vx * math.sin(th) * dt,
+            math.atan2(math.sin(th + wz * dt), math.cos(th + wz * dt)),
+        )
         with self.lock:
             hit = self.colliding(nxt)
         if hit:
@@ -216,7 +227,9 @@ class Sim:
             p = PoseStamped()
             p.header.stamp, p.header.frame_id = now, 'map'
             p.pose.position.x, p.pose.position.y = self.truth[0], self.truth[1]
-            p.pose.orientation.z, p.pose.orientation.w = math.sin(self.truth[2] / 2), math.cos(self.truth[2] / 2)
+            p.pose.orientation.z, p.pose.orientation.w = math.sin(self.truth[2] / 2), math.cos(
+                self.truth[2] / 2
+            )
             self.pub_truth.publish(p)
 
     def scan(self, ev):
@@ -234,7 +247,9 @@ class Sim:
         first = np.where(hit.any(axis=1), hit.argmax(axis=1), -1)
         r = np.where(first >= 0, steps[np.maximum(first, 0)], np.inf)
         r = r + np.random.normal(0, self.noise, r.shape) * np.isfinite(r)
-        r[r < self.range_min] = np.inf      # blind zone: a close obstacle is NOT seen (and does not hide what is behind)
+        r[r < self.range_min] = (
+            np.inf
+        )  # blind zone: a close obstacle is NOT seen (and does not hide what is behind)
         s = LaserScan()
         s.header.stamp = rospy.Time.now()
         s.header.frame_id = 'body'

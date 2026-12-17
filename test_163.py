@@ -1,5 +1,6 @@
 """1.6.3: Normál / Szűk navigation mode, back out when stuck, robot-vacuum style pop-ups,
 battery warning. Pure functions only (runs on Windows too)."""
+
 import sys
 import unittest
 from pathlib import Path
@@ -14,15 +15,17 @@ sys.path.insert(0, str(HERE / 'tron_nav/scripts'))
 import nav_modes  # noqa: E402
 
 GUARD = load_without_ros(HERE / 'tron_nav/scripts/tron_guard.py', 'tron_guard_163')
-GUARD.String = str            # std_msgs is stubbed: keep the event text
+GUARD.String = str  # std_msgs is stubbed: keep the event text
 
 
 class Modes(unittest.TestCase):
     def test_normal_is_the_162_setup(self):
         n = nav_modes.MODES['normal']
         self.assertEqual((n['padding'], n['inflation_radius'], n['cost_scaling_factor']), (0.05, 0.70, 3.0))
-        self.assertEqual(nav_modes.guard_params('normal'),
-                         {'margin': 0.04, 'front_reach': 0.80, 'front_band': 0.04, 'arc_s': 1.4})
+        self.assertEqual(
+            nav_modes.guard_params('normal'),
+            {'margin': 0.04, 'front_reach': 0.80, 'front_band': 0.04, 'arc_s': 1.4},
+        )
 
     def test_gaps(self):
         self.assertGreaterEqual(nav_modes.min_gap_to_real_body('normal'), 0.10)
@@ -35,12 +38,17 @@ class Modes(unittest.TestCase):
             self.assertLess(t[k], n[k], k)
         for k in ('margin', 'front_reach', 'front_band', 'arc_s'):
             self.assertLess(t['guard'][k], n['guard'][k], k)
-        self.assertGreaterEqual(t['max_vel_theta'], 0.3)   # TRON1 does not turn much below 0.15-0.3 rad/s
+        self.assertGreaterEqual(t['max_vel_theta'], 0.3)  # TRON1 does not turn much below 0.15-0.3 rad/s
 
     def test_reconfigure_targets_cover_both_costmaps_and_dwa(self):
         servers = [s for s, _ in nav_modes.reconfigure_targets('tight')]
-        for s in ('/move_base/local_costmap', '/move_base/global_costmap', '/move_base/local_costmap/inflation_layer',
-                  '/move_base/global_costmap/inflation_layer', '/move_base/DWAPlannerROS'):
+        for s in (
+            '/move_base/local_costmap',
+            '/move_base/global_costmap',
+            '/move_base/local_costmap/inflation_layer',
+            '/move_base/global_costmap/inflation_layer',
+            '/move_base/DWAPlannerROS',
+        ):
             self.assertIn(s, servers)
 
     def test_unknown_mode(self):
@@ -49,8 +57,11 @@ class Modes(unittest.TestCase):
 
     def test_inflation_layer_name_matches_costmap_config(self):
         text = (HERE / 'tron_nav/params/costmap_common.yaml').read_text(encoding='utf-8')
-        text += (HERE / 'tron_nav/params/local_costmap.yaml').read_text(encoding='utf-8') \
-            if (HERE / 'tron_nav/params/local_costmap.yaml').exists() else ''
+        text += (
+            (HERE / 'tron_nav/params/local_costmap.yaml').read_text(encoding='utf-8')
+            if (HERE / 'tron_nav/params/local_costmap.yaml').exists()
+            else ''
+        )
         self.assertIn('inflation_layer', text)
 
     def test_launch_starts_the_mode_node(self):
@@ -80,7 +91,13 @@ class _Twist:
 def guard(points):
     g = GUARD.Guard.__new__(GUARD.Guard)
     g.front, g.half_w, g.back, g.margin = 0.32, 0.28, 0.32, 0.04
-    g.backout_enabled, g.backout_wait, g.backout_dist, g.backout_speed, g.backout_max = True, 3.0, 0.25, 0.3, 2
+    g.backout_enabled, g.backout_wait, g.backout_dist, g.backout_speed, g.backout_max = (
+        True,
+        3.0,
+        0.25,
+        0.3,
+        2,
+    )
     g.backouts, g.backout_until, g.stuck_since = 0, 0.0, None
     g.pub_ev = _Pub()
     g.scan_xy = np.array(points, dtype=float).reshape(-1, 2)
@@ -103,7 +120,7 @@ class BackOut(unittest.TestCase):
         self.assertTrue(any(m.startswith('BACK OUT') for m in g.pub_ev.msgs))
 
     def test_never_backs_into_something(self):
-        g = guard([[0.45, 0.0], [-0.55, 0.0]])        # something 0.23 m behind the footprint
+        g = guard([[0.45, 0.0], [-0.55, 0.0]])  # something 0.23 m behind the footprint
         g.backout_step(100.0, *self.blocked())
         out, why = g.backout_step(110.0, *self.blocked())
         self.assertNotEqual(why, 'backing out')
@@ -162,7 +179,7 @@ class Notices(unittest.TestCase):
         self.assertIsNone(gn('STOP: obstacle ahead', 100.0, True, 104.0))
         self.assertEqual(gn('STOP: obstacle ahead', 100.0, True, 109.0), 'stuck')
         self.assertEqual(gn('STOP: too close to turn', 100.0, True, 105.5), 'cant_turn')
-        self.assertIsNone(gn('STOP: obstacle ahead', 100.0, False, 200.0))    # no goal: nothing to say
+        self.assertIsNone(gn('STOP: obstacle ahead', 100.0, False, 200.0))  # no goal: nothing to say
         self.assertEqual(gn('BACK OUT 0.25 m (1/2)', None, True, 0), 'backout')
         self.assertIsNone(gn('BACK OUT stopped: something behind', None, True, 0))
         self.assertIsNone(gn('clear', None, True, 0))
@@ -173,7 +190,9 @@ class Notices(unittest.TestCase):
 
 class Commands(unittest.TestCase):
     def test_nav_command_carries_tight_mode(self):
-        self.assertEqual(nav_panel.robot_nav_command('lab'), 'bash ~/tron_ws/tron_nav/tools/start_nav.sh place:=lab')
+        self.assertEqual(
+            nav_panel.robot_nav_command('lab'), 'bash ~/tron_ws/tron_nav/tools/start_nav.sh place:=lab'
+        )
         self.assertTrue(nav_panel.robot_nav_command('lab', 'tight').endswith('mode:=tight'))
 
     def test_nav_status_knows_mode(self):

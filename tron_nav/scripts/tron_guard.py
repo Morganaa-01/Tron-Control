@@ -29,6 +29,7 @@
   the robot's minimum speed, then the planner tries again. At most ~backout_max~ times per goal
   attempt (until it moves forward again); never when the rear is not clear.
 """
+
 import math
 
 import numpy as np
@@ -41,6 +42,7 @@ from std_msgs.msg import String
 
 import os as _os
 import sys as _sys
+
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import nav_modes  # noqa: E402
 
@@ -77,24 +79,26 @@ def front_band_hits(pts, front, reach, half_w):
 
 class Guard:
     def __init__(self):
-        self.front = rospy.get_param('~front', 0.32)        # footprint front from body (m)
+        self.front = rospy.get_param('~front', 0.32)  # footprint front from body (m)
         self.half_w = rospy.get_param('~half_width', 0.28)  # footprint half width (m)
-        self.back = rospy.get_param('~back', 0.32)           # footprint back from body (m)
+        self.back = rospy.get_param('~back', 0.32)  # footprint back from body (m)
         # Gap kept on every side of the footprint. The footprint itself is ~6-8 cm larger than the real
         # body, so real gap >= ~0.10 m. Slightly below the costmap padding (0.05 m): the guard must not be
         # stricter than the planner, or the robot waits for ever in front of a path the planner likes.
         self.margin = rospy.get_param('~margin', 0.04)
-        self.arc_s = rospy.get_param('~arc_s', 1.4)          # look-ahead along the commanded arc (s)
+        self.arc_s = rospy.get_param('~arc_s', 1.4)  # look-ahead along the commanded arc (s)
         self.turn_s = rospy.get_param('~turn_s', 1.0)
         self.front_reach = rospy.get_param('~front_reach', 0.80)
         self.front_band = rospy.get_param('~front_band', 0.04)
-        self.min_moving_x = rospy.get_param('~min_moving_x', 0.3)   # the bridge raises smaller commands to this
-        self.blind = rospy.get_param('~blind_range', 0.50)     # LiDAR range_min + a little
+        self.min_moving_x = rospy.get_param(
+            '~min_moving_x', 0.3
+        )  # the bridge raises smaller commands to this
+        self.blind = rospy.get_param('~blind_range', 0.50)  # LiDAR range_min + a little
         self.memory_s = rospy.get_param('~memory_s', 10.0)
         self.clear_s = rospy.get_param('~clear_s', 1.0)
         self.blind_keep_s = rospy.get_param('~blind_keep_s', 30.0)
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
-        self.mem = np.zeros((0, 3))     # remembered obstacle points: x, y (odom), time
+        self.mem = np.zeros((0, 3))  # remembered obstacle points: x, y (odom), time
         self.last_obstacle = -1e9
         self.scan_xy = None
         self.scan_time = -1e9
@@ -102,7 +106,7 @@ class Guard:
         self.cmd_time = -1e9
         self.blocked = False
         self.turn_speed = rospy.get_param('~turn_speed', 0.4)
-        self.turning = 0.0          # current assisted turn direction (0 = off)
+        self.turning = 0.0  # current assisted turn direction (0 = off)
         self.plan = None
         self.plan_time = -1e9
         self.tf_buf = tf2_ros.Buffer()
@@ -112,7 +116,7 @@ class Guard:
         self.backout_enabled = rospy.get_param('~backout', True)
         self.backout_wait = rospy.get_param('~backout_wait', 3.0)
         self.backout_dist = rospy.get_param('~backout_dist', 0.25)
-        self.backout_speed = rospy.get_param('~backout_speed', 0.3)   # the robot's real minimum
+        self.backout_speed = rospy.get_param('~backout_speed', 0.3)  # the robot's real minimum
         self.backout_max = rospy.get_param('~backout_max', 2)
         self.backouts = 0
         self.backout_until = 0.0
@@ -137,7 +141,9 @@ class Guard:
         for k, v in params.items():
             setattr(self, k, v)
         self.mode = mode
-        self.pub_ev.publish(String('mode %s: margin %.2f m, front %.2f m' % (mode, self.margin, self.front_reach)))
+        self.pub_ev.publish(
+            String('mode %s: margin %.2f m, front %.2f m' % (mode, self.margin, self.front_reach))
+        )
 
     def on_scan(self, m):
         r = np.asarray(m.ranges, dtype=np.float64)
@@ -153,8 +159,11 @@ class Guard:
         except (tf2_ros.LookupException, tf2_ros.ExtrapolationException, tf2_ros.ConnectivityException):
             return None
         q = t.transform.rotation
-        return (t.transform.translation.x, t.transform.translation.y,
-                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+        return (
+            t.transform.translation.x,
+            t.transform.translation.y,
+            math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)),
+        )
 
     def remember(self, stamp):
         """Keep near obstacle points (< 1.2 m) in the odom frame, for the blind zone."""
@@ -170,7 +179,7 @@ class Guard:
             in_blind = np.hypot(c * dx + s_ * dy, -s_ * dx + c * dy) < self.blind
             age = now - keep[:, 2]
             bx, by = c * dx + s_ * dy, -s_ * dx + c * dy
-            inside_body = (np.abs(bx) < 0.20) & (np.abs(by) < 0.15)   # the robot stands there: gone
+            inside_body = (np.abs(bx) < 0.20) & (np.abs(by) < 0.15)  # the robot stands there: gone
             keep = keep[((age < self.memory_s) | (in_blind & (age < self.blind_keep_s))) & ~inside_body]
         elif len(keep):
             keep = keep[now - keep[:, 2] < self.blind_keep_s]
@@ -219,9 +228,11 @@ class Guard:
         k = int(np.argmin(d))
         ahead = np.nonzero(d[k:] > 0.7)[0]
         if not len(ahead):
-            return None                       # near the goal: leave it to DWA
+            return None  # near the goal: leave it to DWA
         tx, ty = self.plan[k + ahead[0]]
-        return math.atan2(math.sin(math.atan2(ty - y, tx - x) - yaw), math.cos(math.atan2(ty - y, tx - x) - yaw))
+        return math.atan2(
+            math.sin(math.atan2(ty - y, tx - x) - yaw), math.cos(math.atan2(ty - y, tx - x) - yaw)
+        )
 
     def on_cmd(self, m):
         self.cmd = m
@@ -241,8 +252,9 @@ class Guard:
         if self.scan_xy is None:
             return False
         pts = self.points()
-        return (arc_hits(pts, max(vx, self.min_moving_x), wz, self.arc_s, self.rect()) or
-                front_band_hits(pts, self.front, self.front_reach, self.half_w + self.front_band))
+        return arc_hits(pts, max(vx, self.min_moving_x), wz, self.arc_s, self.rect()) or front_band_hits(
+            pts, self.front, self.front_reach, self.half_w + self.front_band
+        )
 
     def too_close_to_turn(self, wz):
         """Turning by what the command does in turn_s would bring the footprint + margin onto
@@ -269,17 +281,23 @@ class Guard:
         fully_blocked = bool(why) and out.linear.x == 0.0 and out.angular.z == 0.0 and 'no fresh' not in why
         if not fully_blocked:
             if out.linear.x > 0.0:
-                self.backouts = 0               # it moves again: a new attempt may back out again
+                self.backouts = 0  # it moves again: a new attempt may back out again
             self.stuck_since = None
             return out, why
         if self.stuck_since is None:
             self.stuck_since = now
-        if (self.backout_enabled and now - self.stuck_since > self.backout_wait
-                and self.backouts < self.backout_max and self.rear_clear()):
+        if (
+            self.backout_enabled
+            and now - self.stuck_since > self.backout_wait
+            and self.backouts < self.backout_max
+            and self.rear_clear()
+        ):
             self.backouts += 1
             self.stuck_since = None
             self.backout_until = now + self.backout_dist / self.backout_speed
-            self.pub_ev.publish(String('BACK OUT %.2f m (%d/%d)' % (self.backout_dist, self.backouts, self.backout_max)))
+            self.pub_ev.publish(
+                String('BACK OUT %.2f m (%d/%d)' % (self.backout_dist, self.backouts, self.backout_max))
+            )
             out.linear.x, out.angular.z = -self.backout_speed, 0.0
             return out, 'backing out'
         return out, why
@@ -289,14 +307,16 @@ class Guard:
         out = Twist()
         why = ''
         if now - self.cmd_time > 0.5 and now >= self.backout_until:
-            pass                                   # no planner command: zero (the bridge also has a watchdog)
+            pass  # no planner command: zero (the bridge also has a watchdog)
         elif now - self.scan_time > 0.5:
             why = 'no fresh obstacle scan'
         else:
             out.angular.z = self.cmd.angular.z
             out.linear.x = self.cmd.linear.x
             err = self.heading_error()
-            if err is not None and (abs(err) > math.radians(60) or (self.turning and abs(err) > math.radians(25))):
+            if err is not None and (
+                abs(err) > math.radians(60) or (self.turning and abs(err) > math.radians(25))
+            ):
                 if not self.turning:
                     self.turning = math.copysign(1.0, err)
                     self.pub_ev.publish(String('TURN in place %.0f deg' % math.degrees(err)))
@@ -309,7 +329,7 @@ class Guard:
                 out.linear.x = 0.0
                 why = 'obstacle ahead'
             if out.angular.z != 0.0 and out.linear.x == 0.0 and self.too_close_to_turn(out.angular.z):
-                out.angular.z = 0.0              # a corner of the body would sweep into it
+                out.angular.z = 0.0  # a corner of the body would sweep into it
                 why = (why + ', ' if why else '') + 'too close to turn'
         if now - self.scan_time <= 0.5:
             out, why = self.backout_step(now, out, why)

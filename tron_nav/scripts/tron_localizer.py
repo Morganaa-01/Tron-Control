@@ -17,6 +17,7 @@ How:
 * Output: TF map -> odom (20 Hz) and /tron/loc_status (JSON string).
   Until a pose is accepted, map -> odom is identity and localized=false.
 """
+
 import json
 import math
 import os
@@ -30,9 +31,10 @@ import tf2_ros
 import yaml
 from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped
 from nav_msgs.msg import Odometry
+
 try:
     from scipy.ndimage import distance_transform_edt
-except ImportError:          # e.g. the Dell has no scipy: exact enough up to max_m
+except ImportError:  # e.g. the Dell has no scipy: exact enough up to max_m
     distance_transform_edt = None
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import ColorRGBA, Empty, String
@@ -44,21 +46,21 @@ def read_pgm(path):
         data = f.read()
     tokens, pos = [], 0
     while len(tokens) < 4:
-        while data[pos:pos + 1].isspace():
+        while data[pos : pos + 1].isspace():
             pos += 1
-        if data[pos:pos + 1] == b'#':
-            while data[pos:pos + 1] not in (b'\n', b''):
+        if data[pos : pos + 1] == b'#':
+            while data[pos : pos + 1] not in (b'\n', b''):
                 pos += 1
             continue
         start = pos
-        while not data[pos:pos + 1].isspace():
+        while not data[pos : pos + 1].isspace():
             pos += 1
         tokens.append(data[start:pos])
     pos += 1
     if tokens[0] != b'P5':
         raise ValueError('only binary PGM (P5) maps are supported')
     w, h, maxv = int(tokens[1]), int(tokens[2]), int(tokens[3])
-    img = np.frombuffer(data[pos:pos + w * h], dtype=np.uint8).reshape(h, w)
+    img = np.frombuffer(data[pos : pos + w * h], dtype=np.uint8).reshape(h, w)
     return img.astype(np.float64) / maxv
 
 
@@ -89,7 +91,7 @@ def distance_to_occupied(occ, res, max_m=0.6):
         for dx in range(-r, r + 1):
             d = math.hypot(dx, dy) * res
             if d < max_m:
-                hit = pad[r + dy:r + dy + h, r + dx:r + dx + w]
+                hit = pad[r + dy : r + dy + h, r + dx : r + dx + w]
                 np.minimum(dist, np.where(hit, d, max_m), out=dist)
     return dist
 
@@ -103,19 +105,19 @@ class LikelihoodMap:
             img_path = os.path.join(os.path.dirname(yaml_path), img_path)
         img = read_pgm(img_path)
         occ_p = img if meta.get('negate', 0) else 1.0 - img
-        self.occ = np.flipud(occ_p > meta.get('occupied_thresh', 0.65))   # row 0 = min y
+        self.occ = np.flipud(occ_p > meta.get('occupied_thresh', 0.65))  # row 0 = min y
         self.free = np.flipud(occ_p < meta.get('free_thresh', 0.196))
         self.res = float(meta['resolution'])
         self.ox, self.oy = float(meta['origin'][0]), float(meta['origin'][1])
         dist = distance_to_occupied(self.occ, self.res)
-        self.field = np.exp(-(dist ** 2) / (2 * sigma ** 2)).astype(np.float32)
+        self.field = np.exp(-(dist**2) / (2 * sigma**2)).astype(np.float32)
         self.h, self.w = self.field.shape
 
     def score(self, pts, poses):
         """pts: Nx2 endpoints in body frame. poses: Kx3. Returns K mean scores."""
         out = np.empty(len(poses), dtype=np.float64)
         for i0 in range(0, len(poses), 4096):
-            P = poses[i0:i0 + 4096]
+            P = poses[i0 : i0 + 4096]
             c, s = np.cos(P[:, 2])[:, None], np.sin(P[:, 2])[:, None]
             x = P[:, 0:1] + c * pts[None, :, 0] - s * pts[None, :, 1]
             y = P[:, 1:2] + s * pts[None, :, 0] + c * pts[None, :, 1]
@@ -124,7 +126,7 @@ class LikelihoodMap:
             ok = (ix >= 0) & (ix < self.w) & (iy >= 0) & (iy < self.h)
             v = np.zeros(ix.shape, dtype=np.float32)
             v[ok] = self.field[iy[ok], ix[ok]]
-            out[i0:i0 + 4096] = v.mean(axis=1)
+            out[i0 : i0 + 4096] = v.mean(axis=1)
         return out
 
     def search(self, pts, center, xy_half, xy_step, yaw_half, yaw_step):
@@ -146,8 +148,9 @@ def angle_diff(a, b):
     return abs(wrap(a - b))
 
 
-def decide_global(places, current, localized, min_score, track_score, margin,
-                  near_xy=0.5, near_yaw=math.radians(20)):
+def decide_global(
+    places, current, localized, min_score, track_score, margin, near_xy=0.5, near_yaw=math.radians(20)
+):
     """What to do with a whole-map search (④). Pure function (tested without ROS).
 
     places:  [(score, (x, y, yaw)), ...] best distinct candidates, any order.
@@ -162,25 +165,56 @@ def decide_global(places, current, localized, min_score, track_score, margin,
         csc, cpose = current
         if places:
             bsc, bpose = places[0]
-            near = (math.hypot(bpose[0] - cpose[0], bpose[1] - cpose[1]) < near_xy and
-                    angle_diff(bpose[2], cpose[2]) < near_yaw)
+            near = (
+                math.hypot(bpose[0] - cpose[0], bpose[1] - cpose[1]) < near_xy
+                and angle_diff(bpose[2], cpose[2]) < near_yaw
+            )
             if near or csc >= bsc - margin:
-                return 'keep', csc, cpose, 'KEPT: the global search agrees with the current pose (score %.2f)' % csc
+                return (
+                    'keep',
+                    csc,
+                    cpose,
+                    'KEPT: the global search agrees with the current pose (score %.2f)' % csc,
+                )
         else:
-            return 'keep', csc, cpose, 'KEPT: global search found nothing, current pose kept (score %.2f)' % csc
+            return (
+                'keep',
+                csc,
+                cpose,
+                'KEPT: global search found nothing, current pose kept (score %.2f)' % csc,
+            )
     if not places:
         return 'failed', 0.0, None, 'global search failed (no candidates)'
     bsc, bpose = places[0]
-    cand_text = '; '.join('x %.1f y %.1f %.0f deg (%.2f)' % (q[0], q[1], math.degrees(q[2]), c) for c, q in places)
+    cand_text = '; '.join(
+        'x %.1f y %.1f %.0f deg (%.2f)' % (q[0], q[1], math.degrees(q[2]), c) for c, q in places
+    )
     if bsc < min_score:
         if localized and current is not None:
-            return 'keep', current[0], current[1], 'KEPT: global search failed (best %.2f), current pose kept' % bsc
+            return (
+                'keep',
+                current[0],
+                current[1],
+                'KEPT: global search failed (best %.2f), current pose kept' % bsc,
+            )
         return 'failed', bsc, None, 'global search failed (score %.2f)' % bsc
     if len(places) > 1 and places[1][0] > bsc - margin:
         if localized and current is not None:
-            return 'keep', current[0], current[1], 'KEPT: global search ambiguous, current pose kept. Candidates: ' + cand_text
-        return 'ambiguous', bsc, None, ('AMBIGUOUS: several places look alike - use Kezdopont or a 2D Pose Estimate. '
-                                        'Candidates: ' + cand_text)
+            return (
+                'keep',
+                current[0],
+                current[1],
+                'KEPT: global search ambiguous, current pose kept. Candidates: ' + cand_text,
+            )
+        return (
+            'ambiguous',
+            bsc,
+            None,
+            (
+                'AMBIGUOUS: several places look alike - use Kezdopont or a 2D Pose Estimate. '
+                'Candidates: ' + cand_text
+            ),
+        )
     return 'accept', bsc, bpose, 'localized by global search - CHECK in RViz that it is right'
 
 
@@ -194,7 +228,7 @@ def merge_scans(scans, max_move=0.10, max_turn=math.radians(5)):
     out = [last_pts]
     inv_last = inverse(last_ob)
     for pts, ob in scans[:-1]:
-        rel = compose(inv_last, ob)          # earlier body pose in the last body frame
+        rel = compose(inv_last, ob)  # earlier body pose in the last body frame
         if math.hypot(rel[0], rel[1]) > max_move or abs(rel[2]) > max_turn:
             continue
         c, s_ = math.cos(rel[2]), math.sin(rel[2])
@@ -222,27 +256,31 @@ class Localizer:
         self.map_frame = rospy.get_param('~map_frame', 'map')
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         # Replay of the 14 Dec lab drive: correct pose scores 0.6-0.8, wrong candidates <= 0.50
-        self.min_score = rospy.get_param('~min_score', 0.55)       # accept a start pose
-        self.track_score = rospy.get_param('~track_score', 0.50)   # accept a tracking correction
-        self.lost_score = rospy.get_param('~lost_score', 0.25)     # below this for long -> lost
+        self.min_score = rospy.get_param('~min_score', 0.55)  # accept a start pose
+        self.track_score = rospy.get_param('~track_score', 0.50)  # accept a tracking correction
+        self.lost_score = rospy.get_param('~lost_score', 0.25)  # below this for long -> lost
         self.max_beams = int(rospy.get_param('~max_beams', 360))
-        self.ambiguity_margin = rospy.get_param('~ambiguity_margin', 0.05)   # global: runner-up this close -> ask
+        self.ambiguity_margin = rospy.get_param(
+            '~ambiguity_margin', 0.05
+        )  # global: runner-up this close -> ask
         # Largest per-update correction accepted while tracking. Must exceed what the +-0.15 m search can
         # find, otherwise drift above the limit is never corrected (was a fixed 0.12 m before 1.6.1).
         self.max_jump = rospy.get_param('~max_jump', 0.20)
         yaml_path = rospy.get_param('~map_yaml')
         self.map = LikelihoodMap(yaml_path, rospy.get_param('~sigma', 0.10))
-        rospy.loginfo('tron_localizer: map %s (%dx%d, %.2f m)', yaml_path, self.map.w, self.map.h, self.map.res)
+        rospy.loginfo(
+            'tron_localizer: map %s (%dx%d, %.2f m)', yaml_path, self.map.w, self.map.h, self.map.res
+        )
         self.lock = threading.Lock()
         self.map_T_odom = (0.0, 0.0, 0.0)
         self.localized = False
         self.score = 0.0
         self.bad_since = None
-        self.odoms = deque(maxlen=200)     # (t, x, y, yaw) odom -> body
+        self.odoms = deque(maxlen=200)  # (t, x, y, yaw) odom -> body
         self.scan = None
         self.pending_init = None
         self.pending_global = False
-        self.gather = []                   # scans collected for an init / global search (merged)
+        self.gather = []  # scans collected for an init / global search (merged)
         self.init_scans = int(rospy.get_param('~init_scans', 3))
         self.global_scans = int(rospy.get_param('~global_scans', 5))
         self.last_track = 0.0
@@ -272,8 +310,14 @@ class Localizer:
         xy, ya = init_window(m.pose.covariance[0], m.pose.covariance[35])
         self.pending_init = (m.pose.pose.position.x, m.pose.pose.position.y, yaw, xy, ya)
         self.gather = []
-        rospy.loginfo('tron_localizer: initial guess %.2f %.2f %.0f deg (window +-%.2f m, +-%.0f deg)',
-                      self.pending_init[0], self.pending_init[1], math.degrees(yaw), xy, math.degrees(ya))
+        rospy.loginfo(
+            'tron_localizer: initial guess %.2f %.2f %.0f deg (window +-%.2f m, +-%.0f deg)',
+            self.pending_init[0],
+            self.pending_init[1],
+            math.degrees(yaw),
+            xy,
+            math.degrees(ya),
+        )
 
     def on_global(self, _):
         self.pending_global = True
@@ -307,7 +351,7 @@ class Localizer:
             if len(self.gather) < need:
                 return
             merged, self.gather = merge_scans(self.gather), []
-            if len(merged) > 2 * self.max_beams:      # keep the search time like before (~2x points)
+            if len(merged) > 2 * self.max_beams:  # keep the search time like before (~2x points)
                 merged = merged[np.linspace(0, len(merged) - 1, 2 * self.max_beams).astype(int)]
             if self.pending_global:
                 self.pending_global = False
@@ -337,23 +381,33 @@ class Localizer:
         x, y, yaw, xy, ya = guess
         pose, sc = self.map.search(pts, (x, y, yaw), xy, 0.05 if xy > 0.35 else 0.025, ya, math.radians(1.5))
         pose, sc = self.refine(pts, pose)
-        rospy.loginfo('tron_localizer: init search %.2fs score %.3f at %.2f %.2f %.0f deg', time.time() - t0, sc,
-                      pose[0], pose[1], math.degrees(pose[2]))
+        rospy.loginfo(
+            'tron_localizer: init search %.2fs score %.3f at %.2f %.2f %.0f deg',
+            time.time() - t0,
+            sc,
+            pose[0],
+            pose[1],
+            math.degrees(pose[2]),
+        )
         if sc >= self.min_score:
-            self.accept(pose, ob, sc, 'localized from 2D Pose Estimate' if xy > 0.35 else 'localized from start pose')
+            self.accept(
+                pose, ob, sc, 'localized from 2D Pose Estimate' if xy > 0.35 else 'localized from start pose'
+            )
         else:
             with self.lock:
                 self.localized = False
                 self.score = sc
             where = 'the 2D Pose Estimate' if xy > 0.35 else 'the start pose'
-            self.publish_status('NO MATCH near %s (score %.2f). Try again, closer and with the right heading.' % (where, sc))
+            self.publish_status(
+                'NO MATCH near %s (score %.2f). Try again, closer and with the right heading.' % (where, sc)
+            )
 
     def global_localize(self, pts, ob):
         t0 = time.time()
         cells = self.map.free_cells(0.1)
         cands = []
         yaws = np.arange(-math.pi, math.pi, math.radians(2))
-        sub = pts[::max(1, len(pts) // 250)]
+        sub = pts[:: max(1, len(pts) // 250)]
         for y0 in yaws:
             poses = np.c_[cells, np.full(len(cells), y0)]
             sc = self.map.score(sub, poses)
@@ -381,11 +435,15 @@ class Localizer:
             cpose, csc = self.map.search(pts, pred, 0.15, 0.025, math.radians(4), math.radians(0.5))
             cpose, csc = self.refine(pts, cpose)
             current = (csc, cpose)
-        rospy.loginfo('tron_localizer: global search %.1fs best %s%s', time.time() - t0,
-                      ', '.join('%.3f@(%.2f,%.2f)' % (c, q[0], q[1]) for c, q in places),
-                      (' | current %.3f@(%.2f,%.2f)' % (current[0], current[1][0], current[1][1])) if current else '')
-        action, sc, pose, text = decide_global(places, current, localized, self.min_score, self.track_score,
-                                               self.ambiguity_margin)
+        rospy.loginfo(
+            'tron_localizer: global search %.1fs best %s%s',
+            time.time() - t0,
+            ', '.join('%.3f@(%.2f,%.2f)' % (c, q[0], q[1]) for c, q in places),
+            (' | current %.3f@(%.2f,%.2f)' % (current[0], current[1][0], current[1][1])) if current else '',
+        )
+        action, sc, pose, text = decide_global(
+            places, current, localized, self.min_score, self.track_score, self.ambiguity_margin
+        )
         if action in ('accept', 'keep'):
             self.accept(pose, ob, sc, text)
         elif action == 'ambiguous':

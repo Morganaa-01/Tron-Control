@@ -12,6 +12,7 @@ usage (on the Dell):
   python3 robot_probe.py --local http://127.0.0.1:11321   # dry run against the Gazebo simulation
 The report is printed and saved next to this file as robot_probe_<date>.txt.
 """
+
 import argparse
 import datetime
 import json
@@ -199,7 +200,7 @@ def summarize(report):
         elif section and section.startswith('-- what the navigation needs'):
             for key, label in SUMMARY_ITEMS:
                 if text.startswith(label + ':'):
-                    value = text[len(label) + 1:].strip()
+                    value = text[len(label) + 1 :].strip()
                     needs[key] = [] if value == 'NONE' else [t.strip() for t in value.split(',') if t.strip()]
         elif section and section.startswith('-- TF tree'):
             if '->' in text:
@@ -208,8 +209,10 @@ def summarize(report):
     for key, _ in SUMMARY_ITEMS:
         topics = needs.get(key, [])
         live = [t for t in topics if rates.get(t, 0) > 0]
-        detail = ', '.join('%s %.0f Hz' % (t, rates[t]) if t in rates else t + ' (no messages)'
-                           for t in topics) or 'NONE'
+        detail = (
+            ', '.join('%s %.0f Hz' % (t, rates[t]) if t in rates else t + ' (no messages)' for t in topics)
+            or 'NONE'
+        )
         result.append((key, bool(live), detail))
     result.insert(2, ('tf', bool(edges), '; '.join(edges[:6]) + (' …' if len(edges) > 6 else '') or 'NONE'))
     return result
@@ -217,42 +220,73 @@ def summarize(report):
 
 def robot_ip():
     try:
-        return json.loads((Path.home() / '.config/tron-control/settings.json').read_text()).get('ip') or '10.192.1.3'
+        return (
+            json.loads((Path.home() / '.config/tron-control/settings.json').read_text()).get('ip')
+            or '10.192.1.3'
+        )
     except (OSError, ValueError):
         return '10.192.1.3'
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument('--ip', default=None, help='robot IP (default: TRON Control setting)')
     parser.add_argument('--port', type=int, default=11311, help='robot ROS master port')
-    parser.add_argument('--local', metavar='MASTER_URI', help='dry run on this machine against a local master')
+    parser.add_argument(
+        '--local', metavar='MASTER_URI', help='dry run on this machine against a local master'
+    )
     parser.add_argument('--seconds', type=float, default=5, help='sampling time per run')
     parser.add_argument('--outdir', help='folder for the saved report (default: next to this file)')
     parser.add_argument('--summary-json', action='store_true', help='print a JSON summary as the last line')
     args = parser.parse_args()
 
     if args.local:
-        env = dict(os.environ, ROS_MASTER_URI=args.local, ROS_IP='127.0.0.1', PROBE_SYSTEM='1',
-                   PROBE_SECONDS=str(args.seconds))
+        env = dict(
+            os.environ,
+            ROS_MASTER_URI=args.local,
+            ROS_IP='127.0.0.1',
+            PROBE_SYSTEM='1',
+            PROBE_SECONDS=str(args.seconds),
+        )
         command = ['bash', '-c', 'source /opt/ros/noetic/setup.bash && exec python3 -']
         title = 'dry run against ' + args.local
     else:
         ip = args.ip or robot_ip()
         if not KEY.is_file():
             sys.exit('SSH key %s not found: use "Set up SSH" in TRON Control first.' % KEY)
-        remote = ('source %s 2>/dev/null || source /opt/ros/noetic/setup.bash; '
-                  'export ROS_MASTER_URI=http://%s:%d ROS_IP=%s PROBE_SYSTEM=1 PROBE_SECONDS=%g; '
-                  'unset ROS_HOSTNAME; exec python3 -') % (shlex.quote(SETUP), ip, args.port, ip, args.seconds)
-        command = ['ssh', '-i', str(KEY), '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=7',
-                   'guest@' + ip, 'bash -lc ' + shlex.quote(remote)]
+        remote = (
+            'source %s 2>/dev/null || source /opt/ros/noetic/setup.bash; '
+            'export ROS_MASTER_URI=http://%s:%d ROS_IP=%s PROBE_SYSTEM=1 PROBE_SECONDS=%g; '
+            'unset ROS_HOSTNAME; exec python3 -'
+        ) % (shlex.quote(SETUP), ip, args.port, ip, args.seconds)
+        command = [
+            'ssh',
+            '-i',
+            str(KEY),
+            '-T',
+            '-o',
+            'BatchMode=yes',
+            '-o',
+            'ConnectTimeout=7',
+            'guest@' + ip,
+            'bash -lc ' + shlex.quote(remote),
+        ]
         env = None
         title = 'robot %s, ROS master port %d' % (ip, args.port)
     print('TRON1 read-only probe: ' + title + ' ...', flush=True)
-    result = subprocess.run(command, input=CORE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, env=env, timeout=180)
-    errors = [line for line in result.stderr.splitlines() if line.strip() and 'post-quantum' not in line
-              and 'store now' not in line and 'openssh.com' not in line]
+    result = subprocess.run(
+        command, input=CORE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, timeout=180
+    )
+    errors = [
+        line
+        for line in result.stderr.splitlines()
+        if line.strip()
+        and 'post-quantum' not in line
+        and 'store now' not in line
+        and 'openssh.com' not in line
+    ]
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     report = 'TRON1 read-only probe, %s, %s\n\n%s\n' % (stamp, title, result.stdout)
     folder = Path(args.outdir).expanduser() if args.outdir else Path(__file__).resolve().parent
@@ -266,8 +300,16 @@ def main():
     print(report)
     print('Saved: %s' % target)
     if args.summary_json:
-        print(json.dumps({'report': str(target), 'items': summarize(result.stdout),
-                          'stderr': errors[-5:], 'returncode': result.returncode}))
+        print(
+            json.dumps(
+                {
+                    'report': str(target),
+                    'items': summarize(result.stdout),
+                    'stderr': errors[-5:],
+                    'returncode': result.returncode,
+                }
+            )
+        )
     if result.returncode:
         sys.exit(result.returncode)
 

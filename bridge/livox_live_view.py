@@ -10,6 +10,7 @@ Run on the robot:
   python3 livox_live_view.py            # 5 Hz, merges 2 scans per message for a denser picture
 RViz (on the Dell): Fixed Frame = livox_frame, add PointCloud2 topic /tron_live/points.
 """
+
 import argparse
 
 import numpy as np
@@ -17,8 +18,12 @@ import rospy
 from livox_ros_driver2.msg import CustomMsg
 from sensor_msgs.msg import PointCloud2, PointField
 
-FIELDS = [PointField('x', 0, PointField.FLOAT32, 1), PointField('y', 4, PointField.FLOAT32, 1),
-          PointField('z', 8, PointField.FLOAT32, 1), PointField('intensity', 12, PointField.FLOAT32, 1)]
+FIELDS = [
+    PointField('x', 0, PointField.FLOAT32, 1),
+    PointField('y', 4, PointField.FLOAT32, 1),
+    PointField('z', 8, PointField.FLOAT32, 1),
+    PointField('intensity', 12, PointField.FLOAT32, 1),
+]
 
 
 def main():
@@ -37,7 +42,7 @@ def main():
         pts = np.array([(p.x, p.y, p.z, p.reflectivity) for p in msg.points], dtype=np.float32).reshape(-1, 4)
         if len(pts):
             r2 = (pts[:, :3] ** 2).sum(axis=1)
-            pts = pts[(r2 > 0.01) & (r2 < args.max_range ** 2)]
+            pts = pts[(r2 > 0.01) & (r2 < args.max_range**2)]
         buffer.append(pts)
         if len(buffer) < args.merge:
             return
@@ -52,7 +57,7 @@ def main():
         out.data = cloud.astype(np.float32).tobytes()
         pub.publish(out)
 
-    rospy.Subscriber('/livox/lidar', CustomMsg, callback, queue_size=2, buff_size=2 ** 24)
+    rospy.Subscriber('/livox/lidar', CustomMsg, callback, queue_size=2, buff_size=2**24)
     rospy.loginfo('live view: /livox/lidar -> /tron_live/points')
     rospy.spin()
 

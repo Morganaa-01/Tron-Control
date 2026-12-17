@@ -24,6 +24,7 @@ Modes:
 
 Python 3.8, standard library (+ rospy for the ros mode). Every sent/received message is logged.
 """
+
 import argparse
 import base64
 import json
@@ -54,8 +55,10 @@ class MiniWebSocket:
         self.host, self.port, self.on_text, self.log = host, port, on_text, log
         self.sock = socket.create_connection((host, port), timeout=timeout)
         key = base64.b64encode(os.urandom(16)).decode()
-        request = ('GET / HTTP/1.1\r\nHost: %s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
-                   'Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n') % (host, port, key)
+        request = (
+            'GET / HTTP/1.1\r\nHost: %s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+            'Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n'
+        ) % (host, port, key)
         self.sock.sendall(request.encode())
         head = b''
         while b'\r\n\r\n' not in head:
@@ -145,7 +148,7 @@ class MiniWebSocket:
             pass
 
 
-DRIFT_SPEED = 0.05     # m/s while the command is zero
+DRIFT_SPEED = 0.05  # m/s while the command is zero
 DRIFT_SECONDS = 2.0
 # 1.6.2: faster than navigation ever commands (max 0.3 m/s) -> someone drives with the remote, or the
 # robot moves by itself. Either way navigation must not go on: lock motion until a new goal.
@@ -160,7 +163,7 @@ def clamp(value, limit):
 
 
 class Bridge:
-    foreign_since = None    # class defaults: tests build a Bridge without __init__
+    foreign_since = None  # class defaults: tests build a Bridge without __init__
     foreign_locked = False
 
     def __init__(self, args):
@@ -168,7 +171,7 @@ class Bridge:
         self.log_file = open(args.log, 'a', buffering=1) if args.log else None
         self.ws = None
         self.target = (0.0, 0.0)
-        self.last_cmd = 0.0          # monotonic time of the last fresh command
+        self.last_cmd = 0.0  # monotonic time of the last fresh command
         self.state_lock = threading.Lock()
         self.stop = threading.Event()
         self.sent_zero_after_timeout = False
@@ -176,13 +179,13 @@ class Bridge:
         self.blocked_reason = ''
         self.moving_sent = 0
         self.last_odom_log = -1e9
-        self.clock_offset = None   # motion host clock minus ours, in ms
-        self.fence_origin = None   # odom x, y where the bridge started
+        self.clock_offset = None  # motion host clock minus ours, in ms
+        self.fence_origin = None  # odom x, y where the bridge started
         self.odom_xy, self.odom_time = (0.0, 0.0), -1e9
         self.fence_tripped = False
         self.fence_radius = args.fence  # --fence-per-goal changes it for every new goal
         self.localized, self.loc_time = False, -1e9
-        self.drift_since = None    # monotonic time the robot started moving while we command zero
+        self.drift_since = None  # monotonic time the robot started moving while we command zero
         self.drift_warned = False
         self.foreign_since = None
         self.foreign_locked = False
@@ -212,8 +215,10 @@ class Bridge:
                 # keep the smallest offset seen: transport delay only ever adds to it
                 self.clock_offset = offset if first else min(self.clock_offset, offset)
             if first:
-                self.log('motion host clock differs from this computer by %+.0f ms; '
-                         'request timestamps follow the motion host clock' % offset)
+                self.log(
+                    'motion host clock differs from this computer by %+.0f ms; '
+                    'request timestamps follow the motion host clock' % offset
+                )
         if message.get('title') == 'notify_odom':
             now = time.monotonic()
             data = message.get('data') or {}
@@ -222,15 +227,19 @@ class Bridge:
                 with self.state_lock:
                     if self.fence_origin is None:
                         self.fence_origin = (float(position[0]), float(position[1]))
-                        self.log('fence centre set at odom x=%.2f y=%.2f (radius %.1f m)'
-                                 % (self.fence_origin + (self.fence_radius,)))
+                        self.log(
+                            'fence centre set at odom x=%.2f y=%.2f (radius %.1f m)'
+                            % (self.fence_origin + (self.fence_radius,))
+                        )
                     self.odom_xy = (float(position[0]), float(position[1]))
                     self.odom_time = now
             self.check_drift(data.get('twist_linear'), now)
             if now - self.last_odom_log >= 0.5:
                 self.last_odom_log = now
-                self.log('odom: twist_linear=%s twist_angular=%s position=%s' % (
-                    data.get('twist_linear'), data.get('twist_angular'), data.get('pose_position')))
+                self.log(
+                    'odom: twist_linear=%s twist_angular=%s position=%s'
+                    % (data.get('twist_linear'), data.get('twist_angular'), data.get('pose_position'))
+                )
             return
         if message.get('title') == 'notify_robot_info':
             data = message.get('data') or {}
@@ -239,8 +248,10 @@ class Bridge:
                 changed = status != self.robot_status
                 self.robot_status, self.status_time = status, time.monotonic()
             if changed:
-                self.log('robot status: %s (battery %s%%, sw %s)'
-                         % (status, data.get('battery'), data.get('sw_version')))
+                self.log(
+                    'robot status: %s (battery %s%%, sw %s)'
+                    % (status, data.get('battery'), data.get('sw_version'))
+                )
             self.check_battery(data.get('battery'))
             return
         self.log('<< ' + text[:500])
@@ -256,9 +267,11 @@ class Bridge:
         warned = getattr(self, 'battery_warned', None)
         if level is not None and (warned is None or level < warned):
             self.battery_warned = level
-            self.log('BATTERY LOW: %.0f%% -> finish the goal, sit the robot down and change the battery' % pct)
+            self.log(
+                'BATTERY LOW: %.0f%% -> finish the goal, sit the robot down and change the battery' % pct
+            )
         elif level is None and pct >= 30:
-            self.battery_warned = None          # new battery
+            self.battery_warned = None  # new battery
 
     def motion_allowed(self, check_localization=True):
         """Motion only while the motion host reports a fresh, non-blocking status.
@@ -289,8 +302,10 @@ class Bridge:
             if distance > radius:
                 with self.state_lock:
                     self.fence_tripped = True
-                self.log('FENCE: robot is %.2f m from the start (limit %.1f m) -> zero, motion locked'
-                         % (distance, radius))
+                self.log(
+                    'FENCE: robot is %.2f m from the start (limit %.1f m) -> zero, motion locked'
+                    % (distance, radius)
+                )
                 return False, 'outside the fence'
         if self.args.require_localized and check_localization:
             with self.state_lock:
@@ -316,8 +331,10 @@ class Bridge:
                 self.drift_since = now
             elif now - self.drift_since > DRIFT_SECONDS and not self.drift_warned:
                 self.drift_warned = True
-                self.log('DRIFT: robot rolls at %.2f m/s although the command is zero -> sit it down, '
-                         'zero calibration, stand up again' % speed)
+                self.log(
+                    'DRIFT: robot rolls at %.2f m/s although the command is zero -> sit it down, '
+                    'zero calibration, stand up again' % speed
+                )
         else:
             self.drift_since = None
             if speed < DRIFT_SPEED / 2:
@@ -334,8 +351,10 @@ class Bridge:
                     self.foreign_locked = True
                     self.target = (0.0, 0.0)
                 if first:
-                    self.log('FOREIGN MOTION: robot moves at %.2f m/s, faster than navigation commands '
-                             '(remote control or the robot itself) -> zero, motion locked until a new goal' % speed)
+                    self.log(
+                        'FOREIGN MOTION: robot moves at %.2f m/s, faster than navigation commands '
+                        '(remote control or the robot itself) -> zero, motion locked until a new goal' % speed
+                    )
         else:
             self.foreign_since = None
 
@@ -345,16 +364,25 @@ class Bridge:
         Radius = goal distance + --fence-margin, at least --fence, at most --fence-max (unknown
         distance: --fence). A new goal is a deliberate human action, so it also clears a tripped fence."""
         a = self.args
-        radius = a.fence if goal_distance is None else min(a.fence_max, max(a.fence, goal_distance + a.fence_margin))
+        radius = (
+            a.fence
+            if goal_distance is None
+            else min(a.fence_max, max(a.fence, goal_distance + a.fence_margin))
+        )
         with self.state_lock:
             fresh = time.monotonic() - self.odom_time <= STATUS_MAX_AGE
-            self.fence_origin = self.odom_xy if fresh else None   # None: set by the next odometry message
+            self.fence_origin = self.odom_xy if fresh else None  # None: set by the next odometry message
             self.fence_radius = radius
             was_tripped, self.fence_tripped = self.fence_tripped, False
             self.foreign_locked, self.foreign_since = False, None
-        self.log('new goal%s: fence centre moved to the robot, radius %.1f m%s'
-                 % ('' if goal_distance is None else ' %.2f m away' % goal_distance, radius,
-                    ' (fence was tripped; cleared by the new goal)' if was_tripped else ''))
+        self.log(
+            'new goal%s: fence centre moved to the robot, radius %.1f m%s'
+            % (
+                '' if goal_distance is None else ' %.2f m away' % goal_distance,
+                radius,
+                ' (fence was tripped; cleared by the new goal)' if was_tripped else '',
+            )
+        )
         return radius
 
     def shape_speed(self, x):
@@ -392,9 +420,13 @@ class Bridge:
                 x = z = 0.0
             else:
                 self.blocked_reason = ''
-        message ={'accid': self.args.accid, 'title': 'request_twist',
-                   'timestamp': self.stamp(), 'guid': uuid.uuid4().hex,
-                   'data': {'x': round(x, 3), 'y': 0.0, 'z': round(z, 3)}}
+        message = {
+            'accid': self.args.accid,
+            'title': 'request_twist',
+            'timestamp': self.stamp(),
+            'guid': uuid.uuid4().hex,
+            'data': {'x': round(x, 3), 'y': 0.0, 'z': round(z, 3)},
+        }
         text = json.dumps(message)
         if self.ws is None:
             if self.args.verbose or x or z:
@@ -411,8 +443,13 @@ class Bridge:
         (walk mode is what the remote's L1+triangle does; we only use it when the robot already walks)."""
         if title not in ALLOWED_REQUESTS:
             raise ValueError('request not allowed: ' + title)
-        message = {'accid': self.args.accid, 'title': title, 'timestamp': self.stamp(),
-                   'guid': uuid.uuid4().hex, 'data': data or {}}
+        message = {
+            'accid': self.args.accid,
+            'title': title,
+            'timestamp': self.stamp(),
+            'guid': uuid.uuid4().hex,
+            'data': data or {},
+        }
         text = json.dumps(message)
         if self.ws is None:
             self.log('would send >> ' + text)
@@ -461,7 +498,7 @@ class Bridge:
                 break
             next_time += period
             delay = next_time - time.monotonic()
-            if delay < -period:          # fell behind (slow host): resynchronise
+            if delay < -period:  # fell behind (slow host): resynchronise
                 next_time, delay = time.monotonic(), 0.0
             self.stop.wait(max(delay, 0.0))
 
@@ -474,10 +511,12 @@ class Bridge:
 def run_ros(bridge):
     import rospy
     from geometry_msgs.msg import Twist
+
     rospy.init_node('tron_cmd_bridge', disable_signals=True)
 
     def callback(msg):
         bridge.set_target(msg.linear.x, msg.angular.z)
+
     rospy.Subscriber(bridge.args.topic, Twist, callback, queue_size=1)
     if bridge.args.require_localized:
         from std_msgs.msg import String
@@ -491,10 +530,12 @@ def run_ros(bridge):
                 if ok != bridge.localized:
                     bridge.log('localization: %s' % ('OK' if ok else 'LOST -> motion blocked'))
                 bridge.localized, bridge.loc_time = ok, time.monotonic()
+
         rospy.Subscriber(bridge.args.loc_topic, String, on_loc, queue_size=5)
     if bridge.args.fence > 0 and bridge.args.fence_per_goal:
         from geometry_msgs.msg import PoseWithCovarianceStamped
         from move_base_msgs.msg import MoveBaseActionGoal
+
         pose = {'xy': None, 't': -1e9}
 
         def on_pose(msg):
@@ -507,10 +548,13 @@ def run_ros(bridge):
             if pose['xy'] is not None and time.monotonic() - pose['t'] < 5.0:
                 dist = math.hypot(g.x - pose['xy'][0], g.y - pose['xy'][1])
             bridge.new_goal(dist)
+
         rospy.Subscriber(bridge.args.pose_topic, PoseWithCovarianceStamped, on_pose, queue_size=2)
         rospy.Subscriber('/move_base/goal', MoveBaseActionGoal, on_goal, queue_size=2)
-    bridge.log('listening on %s; limits x<=%.2f m/s z<=%.2f rad/s, timeout %.2f s'
-               % (bridge.args.topic, bridge.args.max_x, bridge.args.max_z, bridge.args.timeout))
+    bridge.log(
+        'listening on %s; limits x<=%.2f m/s z<=%.2f rad/s, timeout %.2f s'
+        % (bridge.args.topic, bridge.args.max_x, bridge.args.max_z, bridge.args.timeout)
+    )
     bridge.loop()
     rospy.signal_shutdown('bridge stopped')
 
@@ -519,8 +563,10 @@ def run_pulse(bridge):
     x, z, seconds = bridge.args.pulse
     if seconds <= 0 or seconds > 3.0:
         raise SystemExit('pulse length must be between 0 and 3 s')
-    bridge.log('pulse: x=%.3f m/s z=%.3f rad/s for %.2f s (after clamping)' %
-               (clamp(x, bridge.args.max_x), clamp(z, bridge.args.max_z), seconds))
+    bridge.log(
+        'pulse: x=%.3f m/s z=%.3f rad/s for %.2f s (after clamping)'
+        % (clamp(x, bridge.args.max_x), clamp(z, bridge.args.max_z), seconds)
+    )
     end = time.monotonic() + seconds
 
     def feeder():
@@ -530,6 +576,7 @@ def run_pulse(bridge):
         bridge.set_target(0.0, 0.0)
         time.sleep(0.5)
         bridge.stop.set()
+
     threading.Thread(target=feeder, daemon=True).start()
     bridge.loop()
 
@@ -554,26 +601,47 @@ def main(argv=None):
     p.add_argument('--rate', type=float, default=30.0, help='send rate Hz (LimX: 30 Hz or more)')
     p.add_argument('--dry-run', action='store_true')
     p.add_argument('--odom', action='store_true', help='ask the robot to stream its odometry (no motion)')
-    p.add_argument('--min-x', type=float, default=0.0,
-                   help='m/s: forward commands between --deadband-x and this are raised to this (robot start threshold)')
+    p.add_argument(
+        '--min-x',
+        type=float,
+        default=0.0,
+        help='m/s: forward commands between --deadband-x and this are raised to this (robot start threshold)',
+    )
     p.add_argument('--deadband-x', type=float, default=0.03, help='m/s: smaller forward commands become 0')
     p.add_argument('--deadband-z', type=float, default=0.02, help='rad/s: smaller turn commands become 0')
-    p.add_argument('--min-z', type=float, default=0.0,
-                   help='rad/s: turn commands between --deadband-z and this are raised to this')
-    p.add_argument('--require-localized', action='store_true',
-                   help='ros mode: move only while --loc-topic reports localized=true (fresh within 2 s)')
+    p.add_argument(
+        '--min-z',
+        type=float,
+        default=0.0,
+        help='rad/s: turn commands between --deadband-z and this are raised to this',
+    )
+    p.add_argument(
+        '--require-localized',
+        action='store_true',
+        help='ros mode: move only while --loc-topic reports localized=true (fresh within 2 s)',
+    )
     p.add_argument('--loc-topic', default='/tron/loc_status')
-    p.add_argument('--fence', type=float, default=0.0,
-                   help='m: lock motion if the robot odometry gets farther than this from where the bridge '
-                        'started (0 = off; turns on --odom)')
-    p.add_argument('--fence-per-goal', action='store_true',
-                   help='ros mode: every new /move_base/goal moves the fence centre to the robot and sets the '
-                        'radius to goal distance + --fence-margin (between --fence and --fence-max)')
+    p.add_argument(
+        '--fence',
+        type=float,
+        default=0.0,
+        help='m: lock motion if the robot odometry gets farther than this from where the bridge '
+        'started (0 = off; turns on --odom)',
+    )
+    p.add_argument(
+        '--fence-per-goal',
+        action='store_true',
+        help='ros mode: every new /move_base/goal moves the fence centre to the robot and sets the '
+        'radius to goal distance + --fence-margin (between --fence and --fence-max)',
+    )
     p.add_argument('--fence-margin', type=float, default=1.5)
     p.add_argument('--fence-max', type=float, default=8.0)
     p.add_argument('--pose-topic', default='/tron/pose')
-    p.add_argument('--walk-mode-first', action='store_true',
-                   help='send request_walk_mode once before moving, only if the robot already reports WALK')
+    p.add_argument(
+        '--walk-mode-first',
+        action='store_true',
+        help='send request_walk_mode once before moving, only if the robot already reports WALK',
+    )
     p.add_argument('--verbose', action='store_true', help='also log zero commands')
     p.add_argument('--log', default=os.path.expanduser('~/tron_bridge/bridge.log'))
     args = p.parse_args(argv)
@@ -601,11 +669,13 @@ def main(argv=None):
         if args.odom:
             bridge.send_request('request_enable_odom', {'enable': True})
         if args.walk_mode_first and args.mode != 'listen':
-            time.sleep(1.0)   # get a fresh status first
+            time.sleep(1.0)  # get a fresh status first
             allowed, why = bridge.motion_allowed(check_localization=False)
             if bridge.ws is not None and (not allowed or bridge.robot_status != 'WALK'):
-                bridge.log('walk mode request skipped: robot is not walking (%s); nothing will move'
-                           % (why or bridge.robot_status))
+                bridge.log(
+                    'walk mode request skipped: robot is not walking (%s); nothing will move'
+                    % (why or bridge.robot_status)
+                )
                 return 1
             bridge.send_request('request_walk_mode')
             time.sleep(1.0)

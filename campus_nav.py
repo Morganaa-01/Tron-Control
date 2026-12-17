@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Gazebo-only pose and velocity interface for the Campus Heart experiment."""
+
 import math
 import subprocess
 import sys
@@ -22,26 +23,25 @@ SENSORS = {
 }
 
 # Initial simulation values. BODY_RADIUS and the decelerations must be measured.
-BODY_RADIUS = 0.32      # circle assumed to contain the robot
+BODY_RADIUS = 0.32  # circle assumed to contain the robot
 MARGIN = 0.08
 STOP_RADIUS = BODY_RADIUS + MARGIN
 MAX_FORWARD, MAX_REVERSE, MAX_TURN = 0.20, 0.10, 0.20
-REACTION = 0.90         # measured in Gazebo: sensing, ramp and the balancing response
-DECELERATION = 0.40     # ramp used for every stop, m/s^2
+REACTION = 0.90  # measured in Gazebo: sensing, ramp and the balancing response
+DECELERATION = 0.40  # ramp used for every stop, m/s^2
 ACCELERATION = 0.25
 TURN_ACCELERATION = 0.90
 PERIOD = 0.05
-RAYS = 240              # per full circle; ray casting slows Gazebo, and the balance loop runs on wall time
-SCAN_AGE = 0.45         # simulated seconds: more than four missed 10 Hz scans
-SCAN_WALL_LIMIT = 2.0   # wall seconds: a scan this old is stale however slowly Gazebo runs
+RAYS = 240  # per full circle; ray casting slows Gazebo, and the balance loop runs on wall time
+SCAN_AGE = 0.45  # simulated seconds: more than four missed 10 Hz scans
+SCAN_WALL_LIMIT = 2.0  # wall seconds: a scan this old is stale however slowly Gazebo runs
 MIN_OBSTACLE_Z, MAX_OBSTACLE_Z = 0.08, 1.30
 
 
 def with_laser(description):
     robot = ET.fromstring(description)
     child_links = {node.attrib['link'] for node in robot.findall('./joint/child')}
-    roots = [link.attrib['name'] for link in robot.findall('link')
-             if link.attrib['name'] not in child_links]
+    roots = [link.attrib['name'] for link in robot.findall('link') if link.attrib['name'] not in child_links]
     if len(roots) != 1:
         raise ValueError('Expected one robot root link for the Campus Heart laser')
     gazebo = ET.SubElement(robot, 'gazebo', reference=roots[0])
@@ -153,8 +153,9 @@ class Motion:
     turns are weaker and can drift backwards. The balance controller holds neither
     position nor heading, so both are closed here around the measured pose.
     """
+
     GAIN, BIAS = 1.35, -0.04
-    LEFT, RIGHT = (0.30, 0.60), (-0.25, 0.40)   # (dead zone, gain) of the feed-forward
+    LEFT, RIGHT = (0.30, 0.60), (-0.25, 0.40)  # (dead zone, gain) of the feed-forward
 
     def __init__(self):
         self.history, self.hold = [], None
@@ -186,18 +187,20 @@ class Motion:
         hx, hy, hyaw = self.hold
         along = (hx - x) * math.cos(yaw) + (hy - y) * math.sin(yaw)
         turn = math.remainder(hyaw - yaw, 2 * math.pi)
-        return (max(-.06, min(.06, .5 * along)),
-                0.0 if abs(turn) < .06 else max(-.2, min(.2, .8 * turn)))
+        return (
+            max(-0.06, min(0.06, 0.5 * along)),
+            0.0 if abs(turn) < 0.06 else max(-0.2, min(0.2, 0.8 * turn)),
+        )
 
     def command(self, v, w, real_v, real_w):
-        self.iv = max(-.15, min(.15, self.iv + .25 * (v - real_v) * PERIOD))
-        self.iw = max(-.5, min(.5, self.iw + 1.2 * (w - real_w) * PERIOD))
+        self.iv = max(-0.15, min(0.15, self.iv + 0.25 * (v - real_v) * PERIOD))
+        self.iw = max(-0.5, min(0.5, self.iw + 1.2 * (w - real_w) * PERIOD))
         forward = (v - self.BIAS) / self.GAIN + self.iv
         turn = self.iw
-        if abs(w) > .03:
+        if abs(w) > 0.03:
             dead, gain = self.LEFT if w > 0 else self.RIGHT
             turn += dead + w / gain
-        return max(-.5, min(.5, forward)), max(-1.0, min(1.0, turn))
+        return max(-0.5, min(0.5, forward)), max(-1.0, min(1.0, turn))
 
 
 class Follower:
@@ -206,9 +209,10 @@ class Follower:
     Replaces DWA, which could not cope with the robot's noisy heading (+-0.3 rad/s sway)
     and drove it into the wall inflation, where it found no command at all.
     """
+
     LOOKAHEAD = 0.8
     GOAL_TOLERANCE, YAW_TOLERANCE = 0.20, 0.25
-    TURN_IN_PLACE = 0.7     # heading error, rad
+    TURN_IN_PLACE = 0.7  # heading error, rad
     HEADING_GAIN = 1.2
 
     def __init__(self):
@@ -227,9 +231,9 @@ class Follower:
                 return 0.0, turn, 'turning at the goal'
             # Turning in place lets the robot slide: creep back along the final heading.
             along = (gx - x) * math.cos(yaw) + (gy - y) * math.sin(yaw)
-            if distance < self.GOAL_TOLERANCE or abs(along) < .05:
+            if distance < self.GOAL_TOLERANCE or abs(along) < 0.05:
                 return 0.0, 0.0, 'arrived'
-            creep = max(.04, min(.06, .5 * abs(along)))
+            creep = max(0.04, min(0.06, 0.5 * abs(along)))
             return math.copysign(creep, along), turn, 'settling at the goal'
         self.at_goal = False
         if not plan:
@@ -244,11 +248,13 @@ class Follower:
         turn = max(-MAX_TURN, min(MAX_TURN, self.HEADING_GAIN * alpha))
         if abs(alpha) > self.TURN_IN_PLACE:
             return 0.0, turn, 'turning towards the path'
-        speed = MAX_FORWARD * max(.3, 1 - abs(alpha) / self.TURN_IN_PLACE) * min(1.0, max(.3, distance / .8))
+        speed = (
+            MAX_FORWARD * max(0.3, 1 - abs(alpha) / self.TURN_IN_PLACE) * min(1.0, max(0.3, distance / 0.8))
+        )
         return speed, turn, 'driving'
 
 
-GOAL_CLEARANCE = 0.45   # move_base robot_radius: closer to a wall the planner finds no path
+GOAL_CLEARANCE = 0.45  # move_base robot_radius: closer to a wall the planner finds no path
 
 
 def goal_problem(info, data, x, y, clearance=GOAL_CLEARANCE):
@@ -277,6 +283,7 @@ def goal_problem(info, data, x, y, clearance=GOAL_CLEARANCE):
 
 class Mission:
     """Goal bookkeeping: give up clearly instead of standing or circling forever."""
+
     NO_PATH_TIMEOUT = 30.0
     PROGRESS_TIMEOUT, PROGRESS, LONGER_ROUTE = 120.0, 0.25, 1.0
 
@@ -313,7 +320,10 @@ class Mission:
                 return self.finish('stopped: no free path to the goal, set a new goal')
         else:
             self.no_path_since = None
-        if state not in ('turning at the goal', 'settling at the goal') and now - self.best_at > self.PROGRESS_TIMEOUT:
+        if (
+            state not in ('turning at the goal', 'settling at the goal')
+            and now - self.best_at > self.PROGRESS_TIMEOUT
+        ):
             return self.finish('stopped: no progress towards the goal, set a new goal')
         return None
 
@@ -383,13 +393,15 @@ def run():
     motion = Motion()
     follower = Follower()
     mission = Mission()
-    plan = (0, 0.0, [])         # (mission id, time, points)
+    plan = (0, 0.0, [])  # (mission id, time, points)
     status_text = rospy.Publisher('/campus/nav_status', String, queue_size=1, latch=True)
     status_marker = rospy.Publisher('/campus/nav_status_marker', Marker, queue_size=1)
     path_out = rospy.Publisher('/campus/plan', Path, queue_size=1)
     shown = None
     log = open(os.path.expanduser('~/.local/state/tron-control/campus_motion.csv'), 'w', buffering=1)
-    log.write('sim_time,x,y,yaw,roll,pitch,request_v,request_w,target_v,target_w,actual_v,actual_w,cmd_v,cmd_w,reason\n')
+    log.write(
+        'sim_time,x,y,yaw,roll,pitch,request_v,request_w,target_v,target_w,actual_v,actual_w,cmd_v,cmd_w,reason\n'
+    )
     speed = turn = 0.0
     last_stamp = None
     static_map = None
@@ -412,8 +424,10 @@ def run():
     def on_map(message):
         nonlocal static_map
         info = message.info
-        static_map = ((info.resolution, info.origin.position.x, info.origin.position.y, info.width, info.height),
-                      message.data)
+        static_map = (
+            (info.resolution, info.origin.position.x, info.origin.position.y, info.width, info.height),
+            message.data,
+        )
 
     def on_cancel(_):
         if mission.goal is not None:
@@ -434,7 +448,9 @@ def run():
         yaw = tf.transformations.euler_from_quaternion((q.x, q.y, q.z, q.w))[2]
         mission.start(time.monotonic(), (message.pose.position.x, message.pose.position.y, yaw))
         follower.at_goal = False
-        rospy.loginfo('Campus navigation: new goal %.2f %.2f', message.pose.position.x, message.pose.position.y)
+        rospy.loginfo(
+            'Campus navigation: new goal %.2f %.2f', message.pose.position.x, message.pose.position.y
+        )
 
     def planner():
         """Replan twice a second on move_base's global costmap, which holds the live obstacles."""
@@ -474,34 +490,43 @@ def run():
         model, desired = pose_sample, request
         state = None
         upright, points, reason = False, None, 'no fresh pose from Gazebo'
-        if model and now - model[0] < .35:
+        if model and now - model[0] < 0.35:
             _, pose, twist = model
             q = pose.orientation
             roll, pitch, yaw = tf.transformations.euler_from_quaternion((q.x, q.y, q.z, q.w))
-            upright = abs(roll) < .24 and abs(pitch) < .24 and pose.position.z > .25
+            upright = abs(roll) < 0.24 and abs(pitch) < 0.24 and pose.position.z > 0.25
             reason = '' if upright else 'robot is tilted or down'
             stamp = rospy.Time.now()
             if stamp.to_sec() > 0 and stamp != last_stamp:
                 last_stamp = stamp
                 rotation = tf.transformations.quaternion_from_euler(0, 0, yaw)
-                transforms.sendTransform((pose.position.x, pose.position.y, 0),
-                                         rotation, stamp, BASE_FRAME, MAP_FRAME)
+                transforms.sendTransform(
+                    (pose.position.x, pose.position.y, 0), rotation, stamp, BASE_FRAME, MAP_FRAME
+                )
                 tilt = tf.transformations.quaternion_from_euler(roll, pitch, 0)
                 tilt_matrix = tf.transformations.quaternion_matrix(tilt)[:3, :3]
                 for frame, (_, x, y, z, mount_yaw, _, _) in SENSORS.items():
                     sx, sy, sz = tilt_matrix.dot((x, y, z))
                     mount = tf.transformations.quaternion_from_euler(0, 0, mount_yaw)
-                    transforms.sendTransform((sx, sy, sz + pose.position.z),
-                                             tf.transformations.quaternion_multiply(tilt, mount),
-                                             stamp, frame, BASE_FRAME)
+                    transforms.sendTransform(
+                        (sx, sy, sz + pose.position.z),
+                        tf.transformations.quaternion_multiply(tilt, mount),
+                        stamp,
+                        frame,
+                        BASE_FRAME,
+                    )
                 odom = Odometry()
                 odom.header.stamp = stamp
                 odom.header.frame_id = MAP_FRAME
                 odom.child_frame_id = BASE_FRAME
                 odom.pose.pose.position.x = pose.position.x
                 odom.pose.pose.position.y = pose.position.y
-                (odom.pose.pose.orientation.x, odom.pose.pose.orientation.y,
-                 odom.pose.pose.orientation.z, odom.pose.pose.orientation.w) = rotation
+                (
+                    odom.pose.pose.orientation.x,
+                    odom.pose.pose.orientation.y,
+                    odom.pose.pose.orientation.z,
+                    odom.pose.pose.orientation.w,
+                ) = rotation
                 # The tracked velocity, not Gazebo's raw twist: balancing sway of +-0.1 m/s and
                 # +-0.4 rad/s would push DWA's acceleration window off every useful command.
                 odom.twist.twist.linear.x, odom.twist.twist.angular.z = speed, turn
@@ -521,19 +546,20 @@ def run():
         target, target_turn = 0.0, 0.0
         if upright and points is not None:
             active = mission.goal is not None
-            moving = abs(speed) > .02 or abs(turn) > .08
+            moving = abs(speed) > 0.02 or abs(turn) > 0.08
             back_out = escape.update(now, active, points, moving)
             if active:
                 number, planned_at, route = plan
                 if number != mission.id or now - planned_at > 2.0:
                     route = []
                 target, target_turn, state = follower.command(
-                    pose.position.x, pose.position.y, yaw, route, mission.goal)
+                    pose.position.x, pose.position.y, yaw, route, mission.goal
+                )
                 if state == 'no path' and number != mission.id:
                     state = 'planning'
             if back_out is not None:
                 target, target_turn, reason = back_out, 0.0, 'backing out of a tight spot'
-            elif not active and desired and now - desired[0] < .30:
+            elif not active and desired and now - desired[0] < 0.30:
                 # Manual requests (tests, teleoperation) only without a goal; still safety-limited.
                 target, target_turn = desired[1].linear.x, desired[1].angular.z
             wanted = target
@@ -543,10 +569,16 @@ def run():
             if active:
                 remaining = None
                 if route:
-                    nearest = min(range(len(route)), key=lambda i: math.hypot(
-                        route[i][0] - pose.position.x, route[i][1] - pose.position.y))
-                    remaining = sum(math.hypot(b[0] - a[0], b[1] - a[1])
-                                    for a, b in zip(route[nearest:], route[nearest + 1:]))
+                    nearest = min(
+                        range(len(route)),
+                        key=lambda i: math.hypot(
+                            route[i][0] - pose.position.x, route[i][1] - pose.position.y
+                        ),
+                    )
+                    remaining = sum(
+                        math.hypot(b[0] - a[0], b[1] - a[1])
+                        for a, b in zip(route[nearest:], route[nearest + 1 :])
+                    )
                 finished = mission.update(now, pose.position.x, pose.position.y, state, remaining)
                 if finished:
                     target = target_turn = 0.0
@@ -563,14 +595,21 @@ def run():
             shown = text
             status_text.publish(String(text))
             rospy.loginfo('Campus navigation: %s', text)
-        if model and now - model[0] < .35:
+        if model and now - model[0] < 0.35:
             marker = Marker()
             marker.header.frame_id, marker.header.stamp = MAP_FRAME, rospy.Time.now()
             marker.ns, marker.type, marker.action = 'campus_nav_status', Marker.TEXT_VIEW_FACING, Marker.ADD
-            marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = pose.position.x, pose.position.y, 1.4
+            marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = (
+                pose.position.x,
+                pose.position.y,
+                1.4,
+            )
             marker.pose.orientation.w, marker.scale.z = 1.0, 0.3
             marker.color.r, marker.color.g, marker.color.b, marker.color.a = (
-                (0.2, 0.9, 0.2, 1.0) if text.startswith(('driving', 'arrived', 'turning')) else (1.0, 0.6, 0.1, 1.0))
+                (0.2, 0.9, 0.2, 1.0)
+                if text.startswith(('driving', 'arrived', 'turning'))
+                else (1.0, 0.6, 0.1, 1.0)
+            )
             marker.text = text
             marker.lifetime = rospy.Duration(1.0)
             status_marker.publish(marker)
@@ -578,23 +617,50 @@ def run():
             rospy.logwarn_throttle(2, 'Campus navigation: ' + reason)
         # Never jump to zero: an abrupt step can topple a balancing robot.
         measured = (0.0, 0.0)
-        if model and now - model[0] < .35:
+        if model and now - model[0] < 0.35:
             measured = motion.measure(rospy.Time.now().to_sec(), pose.position.x, pose.position.y, yaw)
-            idle = not target and not target_turn and abs(speed) < .01 and abs(turn) < .05
+            idle = not target and not target_turn and abs(speed) < 0.01 and abs(turn) < 0.05
             # Correcting the standing position is a motion too: only with fresh sensors.
-            keep = motion.station(pose.position.x, pose.position.y, yaw,
-                                  idle or motion.hold is not None and not target and not target_turn)
+            keep = motion.station(
+                pose.position.x,
+                pose.position.y,
+                yaw,
+                idle or motion.hold is not None and not target and not target_turn,
+            )
             if upright and points is not None and motion.hold is not None:
                 target, target_turn = limit_command(points, *keep)
         speed = ramp(speed, target, ACCELERATION * PERIOD, DECELERATION * PERIOD)
         turn = ramp(turn, target_turn, TURN_ACCELERATION * PERIOD, 2 * TURN_ACCELERATION * PERIOD)
         output = Twist()
         output.linear.x, output.angular.z = motion.command(speed, turn, *measured)
-        if model and now - model[0] < .35:
-            request_v, request_w = (desired[1].linear.x, desired[1].angular.z) if desired and now - desired[0] < .30 else (0, 0)
-            log.write(','.join('%.3f' % v for v in (
-                rospy.Time.now().to_sec(), pose.position.x, pose.position.y, yaw, roll, pitch, request_v, request_w,
-                speed, turn, measured[0], measured[1], output.linear.x, output.angular.z)) + ',' + reason.replace(',', ';') + '\n')
+        if model and now - model[0] < 0.35:
+            request_v, request_w = (
+                (desired[1].linear.x, desired[1].angular.z) if desired and now - desired[0] < 0.30 else (0, 0)
+            )
+            log.write(
+                ','.join(
+                    '%.3f' % v
+                    for v in (
+                        rospy.Time.now().to_sec(),
+                        pose.position.x,
+                        pose.position.y,
+                        yaw,
+                        roll,
+                        pitch,
+                        request_v,
+                        request_w,
+                        speed,
+                        turn,
+                        measured[0],
+                        measured[1],
+                        output.linear.x,
+                        output.angular.z,
+                    )
+                )
+                + ','
+                + reason.replace(',', ';')
+                + '\n'
+            )
         velocity.publish(output)
         time.sleep(PERIOD)
 

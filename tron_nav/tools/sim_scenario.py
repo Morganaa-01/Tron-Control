@@ -14,6 +14,7 @@ usage: sim_scenario.py --start X Y YAW_DEG --goal X Y [--box X Y DELAY_S] [--tim
 Pass: no collision, min clearance >= --min-clear (0.10 m), and SUCCEEDED unless --may-stop
 (cases where stopping in front of the obstacle is the right answer).
 """
+
 import argparse
 import json
 import math
@@ -27,8 +28,18 @@ from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamp
 from move_base_msgs.msg import MoveBaseAction, MoveBaseGoal
 from std_msgs.msg import String
 
-state = {'truth': None, 'loc': None, 'events': [], 'path': 0.0, 'last': None, 'loc_err_max': 0.0, 'minclear': None,
-         'mode': None, 'backouts': 0, 'guard_stops': 0}
+state = {
+    'truth': None,
+    'loc': None,
+    'events': [],
+    'path': 0.0,
+    'last': None,
+    'loc_err_max': 0.0,
+    'minclear': None,
+    'mode': None,
+    'backouts': 0,
+    'guard_stops': 0,
+}
 
 
 def on_guard(m):
@@ -55,7 +66,9 @@ def on_event(m):
 def chair_legs(x, y, yaw, size=0.45, leg=0.03):
     """Four thin legs of a chair centred at x, y."""
     c, s, h = math.cos(yaw), math.sin(yaw), size / 2 - leg / 2
-    return [(x + c * dx - s * dy, y + s * dx + c * dy, leg) for dx, dy in ((h, h), (h, -h), (-h, h), (-h, -h))]
+    return [
+        (x + c * dx - s * dy, y + s * dx + c * dy, leg) for dx, dy in ((h, h), (h, -h), (-h, h), (-h, -h))
+    ]
 
 
 def yaw_of(q):
@@ -82,16 +95,36 @@ def main():
     ap.add_argument('--start', type=float, nargs=3, required=True)
     ap.add_argument('--goal', type=float, nargs=2, required=True)
     ap.add_argument('--box', type=float, nargs=3, default=None)
-    ap.add_argument('--box-ahead', type=float, nargs=2, default=None, metavar=('DIST', 'DELAY_S'),
-                    help='drop a box DIST m in front of the robot after DELAY_S (a chair pushed in)')
+    ap.add_argument(
+        '--box-ahead',
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=('DIST', 'DELAY_S'),
+        help='drop a box DIST m in front of the robot after DELAY_S (a chair pushed in)',
+    )
     ap.add_argument('--box-size', type=float, default=0.4)
     ap.add_argument('--chair', type=float, nargs=3, default=None, metavar=('X', 'Y', 'DELAY_S'))
     ap.add_argument('--chair-ahead', type=float, nargs=2, default=None, metavar=('DIST', 'DELAY_S'))
-    ap.add_argument('--mode', choices=('normal', 'tight'), default=None, help='switch the navigation mode first')
-    ap.add_argument('--boxes', type=float, nargs='+', default=None, metavar='X Y SIZE',
-                    help='fixed obstacles placed before the goal: triples x y size (map frame)')
-    ap.add_argument('--then-goal', type=float, nargs=2, default=None, metavar=('X', 'Y'),
-                    help='after the first goal ends, send this one; the report is about it (niche: drive in, then out)')
+    ap.add_argument(
+        '--mode', choices=('normal', 'tight'), default=None, help='switch the navigation mode first'
+    )
+    ap.add_argument(
+        '--boxes',
+        type=float,
+        nargs='+',
+        default=None,
+        metavar='X Y SIZE',
+        help='fixed obstacles placed before the goal: triples x y size (map frame)',
+    )
+    ap.add_argument(
+        '--then-goal',
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=('X', 'Y'),
+        help='after the first goal ends, send this one; the report is about it (niche: drive in, then out)',
+    )
     ap.add_argument('--min-clear', type=float, default=0.10)
     ap.add_argument('--may-stop', action='store_true', help='ABORTED is fine (no way past)')
     ap.add_argument('--timeout', type=float, default=120)
@@ -113,8 +146,15 @@ def main():
         b.point.x, b.point.y, b.point.z = x, y, size
         pub_box.publish(b)
         time.sleep(0.05)
-    report = {'name': a.name, 'start': a.start, 'goal': a.goal, 'box': a.box, 'mode': a.mode or 'normal',
-              'boxes': a.boxes}
+
+    report = {
+        'name': a.name,
+        'start': a.start,
+        'goal': a.goal,
+        'box': a.box,
+        'mode': a.mode or 'normal',
+        'boxes': a.boxes,
+    }
     if a.boxes is not None and len(a.boxes) % 3:
         report['result'] = 'bad --boxes (need x y size triples)'
         print(json.dumps(report))
@@ -146,27 +186,32 @@ def main():
     if a.mode:
         pub_mode.publish(String(a.mode))
         t0 = time.time()
-        while time.time() - t0 < 20 and not (state['mode'] and state['mode'].get('mode') == a.mode and state['mode'].get('ok')):
+        while time.time() - t0 < 20 and not (
+            state['mode'] and state['mode'].get('mode') == a.mode and state['mode'].get('ok')
+        ):
             time.sleep(0.2)
         if not (state['mode'] and state['mode'].get('mode') == a.mode and state['mode'].get('ok')):
             report['result'] = 'mode %s not confirmed: %s' % (a.mode, state['mode'])
             print(json.dumps(report))
             return 1
     for i in range(0, len(a.boxes or []), 3):
-        drop(*a.boxes[i:i + 3])
+        drop(*a.boxes[i : i + 3])
     if a.boxes:
-        time.sleep(1.5)                      # let the costmaps see them
+        time.sleep(1.5)  # let the costmaps see them
+
     def goal_msg(xy):
         g = MoveBaseGoal()
         g.target_pose.header.frame_id, g.target_pose.header.stamp = 'map', rospy.Time.now()
         g.target_pose.pose.position.x, g.target_pose.pose.position.y = xy
         g.target_pose.pose.orientation.w = 1.0
         return g
+
     if a.then_goal:
         client.send_goal(goal_msg(a.goal))
         client.wait_for_result(rospy.Duration(a.timeout))
         report['first_goal'] = {GoalStatus.SUCCEEDED: 'SUCCEEDED', GoalStatus.ABORTED: 'ABORTED'}.get(
-            client.get_state(), str(client.get_state()))
+            client.get_state(), str(client.get_state())
+        )
         if client.get_state() == GoalStatus.ACTIVE:
             client.cancel_goal()
         time.sleep(2.0)
@@ -210,21 +255,32 @@ def main():
         time.sleep(0.1)
     st = client.get_state()
     tr = state['truth']
-    report.update({
-        'result': {GoalStatus.SUCCEEDED: 'SUCCEEDED', GoalStatus.ABORTED: 'ABORTED',
-                   GoalStatus.PREEMPTED: 'CANCELLED'}.get(st, str(st)),
-        'time_s': round(time.time() - t_start, 1),
-        'path_m': round(state['path'], 2),
-        'final_dist_to_goal_m': round(math.hypot(tr[0] - a.goal[0], tr[1] - a.goal[1]), 2),
-        'collisions': [e for e in state['events'] if e.startswith('COLLISION')],
-        'loc_error_max_m': round(state['loc_err_max'], 3),
-        'min_clearance_m': state['minclear'],
-        'backouts': state['backouts'],
-        'guard_stops': state['guard_stops'],
-    })
-    ok_result = report['result'] == 'SUCCEEDED' or (a.may_stop and report['result'] in ('ABORTED', 'CANCELLED'))
-    report['pass'] = bool(ok_result and not report['collisions'] and state['minclear'] is not None
-                          and state['minclear'] >= a.min_clear)
+    report.update(
+        {
+            'result': {
+                GoalStatus.SUCCEEDED: 'SUCCEEDED',
+                GoalStatus.ABORTED: 'ABORTED',
+                GoalStatus.PREEMPTED: 'CANCELLED',
+            }.get(st, str(st)),
+            'time_s': round(time.time() - t_start, 1),
+            'path_m': round(state['path'], 2),
+            'final_dist_to_goal_m': round(math.hypot(tr[0] - a.goal[0], tr[1] - a.goal[1]), 2),
+            'collisions': [e for e in state['events'] if e.startswith('COLLISION')],
+            'loc_error_max_m': round(state['loc_err_max'], 3),
+            'min_clearance_m': state['minclear'],
+            'backouts': state['backouts'],
+            'guard_stops': state['guard_stops'],
+        }
+    )
+    ok_result = report['result'] == 'SUCCEEDED' or (
+        a.may_stop and report['result'] in ('ABORTED', 'CANCELLED')
+    )
+    report['pass'] = bool(
+        ok_result
+        and not report['collisions']
+        and state['minclear'] is not None
+        and state['minclear'] >= a.min_clear
+    )
     print(json.dumps(report))
     return 0 if report['pass'] else 1
 

@@ -21,6 +21,7 @@ Two scans (1.6.2):
   chair bases and low boxes are seen. Floor noise measured 2026-12-15: residual within
   -0.02..+0.01 m (0.06 m = 3x margin).
 """
+
 import math
 import struct
 import threading
@@ -36,8 +37,9 @@ from std_msgs.msg import Header
 F = np.diag([1.0, -1.0, -1.0])
 
 # livox_ros_driver2/CustomPoint: uint32 offset_time, float32 x y z, uint8 reflectivity tag line (19 bytes)
-LIVOX_POINT = np.dtype([('t', '<u4'), ('x', '<f4'), ('y', '<f4'), ('z', '<f4'),
-                        ('r', 'u1'), ('tag', 'u1'), ('line', 'u1')])
+LIVOX_POINT = np.dtype(
+    [('t', '<u4'), ('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('r', 'u1'), ('tag', 'u1'), ('line', 'u1')]
+)
 
 
 def parse_livox_custom(buf):
@@ -54,10 +56,13 @@ def parse_livox_custom(buf):
 
 
 def quat_to_rot(x, y, z, w):
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ]
+    )
 
 
 def rot_z(a):
@@ -101,17 +106,17 @@ class ScanOdom:
     def __init__(self):
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         self.base_frame = rospy.get_param('~base_frame', 'body')
-        self.min_h = rospy.get_param('~min_h', 0.12)      # m above floor (localization scan)
+        self.min_h = rospy.get_param('~min_h', 0.12)  # m above floor (localization scan)
         self.obs_min_h = rospy.get_param('~obs_min_h', 0.06)  # m above floor (obstacle scan)
-        self.max_h = rospy.get_param('~max_h', 1.40)      # m above floor
+        self.max_h = rospy.get_param('~max_h', 1.40)  # m above floor
         self.range_min = rospy.get_param('~range_min', 0.45)  # robot body / legs
         self.range_max = rospy.get_param('~range_max', 8.0)
         self.n_beams = int(rospy.get_param('~beams', 720))
         self.floor_init = rospy.get_param('~floor_init', -0.95)  # m, sensor above floor (standing)
         self.lock = threading.Lock()
-        self.tilt = np.eye(3)          # levelling rotation (roll/pitch only)
+        self.tilt = np.eye(3)  # levelling rotation (roll/pitch only)
         self.plane = (0.0, 0.0, self.floor_init)
-        self.prev = None               # (t, x, y, yaw) for velocity
+        self.prev = None  # (t, x, y, yaw) for velocity
         self.vel = (0.0, 0.0)
         self.tfb = tf2_ros.TransformBroadcaster()
         self.pub_odom = rospy.Publisher('/tron/odom', Odometry, queue_size=10)
@@ -122,9 +127,15 @@ class ScanOdom:
         rospy.Subscriber('/Odometry', Odometry, self.on_odom, queue_size=20)
         # AnyMsg + own decoder: no livox package needed (works on the Dell for bag replays) and much
         # faster than iterating CustomPoint objects in Python.
-        rospy.Subscriber('/livox/lidar', rospy.AnyMsg, self.on_lidar, queue_size=2, buff_size=2 ** 24)
-        rospy.loginfo('tron_scan_odom: h %.2f..%.2f m above floor (obstacles from %.2f m), range %.2f..%.1f m',
-                      self.min_h, self.max_h, self.obs_min_h, self.range_min, self.range_max)
+        rospy.Subscriber('/livox/lidar', rospy.AnyMsg, self.on_lidar, queue_size=2, buff_size=2**24)
+        rospy.loginfo(
+            'tron_scan_odom: h %.2f..%.2f m above floor (obstacles from %.2f m), range %.2f..%.1f m',
+            self.min_h,
+            self.max_h,
+            self.obs_min_h,
+            self.range_min,
+            self.range_max,
+        )
 
     def on_odom(self, m):
         q = m.pose.pose.orientation
