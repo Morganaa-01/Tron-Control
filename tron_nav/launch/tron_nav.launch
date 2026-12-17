@@ -1,7 +1,16 @@
 <launch>
   <!-- TRON1 A->B navigation. Motion goes ONLY through tron_cmd_bridge.py,
        which is started separately (tools/start_bridge.sh) so a person decides when
-       the robot may move. Without the bridge move_base only plans. -->
+       the robot may move. Without the bridge move_base only plans.
+
+       Pipeline (one line per node):
+         Livox driver   /livox/lidar, /livox/imu        (started by TRON Control "Start LiDAR")
+         FAST-LIO       /Odometry                       (3D LiDAR-inertial odometry)
+         tron_scan_odom TF odom->body, /tron/odom, /tron/scan, /tron/scan_obs
+         tron_localizer TF map->odom, /tron/loc_status, /tron/pose
+         map_server     /map = nav map (planning)
+         move_base      /cmd_vel_nav   (+ tron_scan_memory, tron_guard -> /cmd_vel, tron_mode)
+         bridge         /cmd_vel -> robot              (separate, tools/start_bridge.sh) -->
   <arg name="place" default="lab"/>
   <arg name="mode" default="normal"/>  <!-- normal | tight (szűk mód) -->
   <arg name="map" default="$(find tron_nav)/places/$(arg place)/map.yaml"/>

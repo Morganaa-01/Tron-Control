@@ -3,6 +3,7 @@
 # on the sides; the padding adds 0.05 m more -> >= 0.10 m gap to the real wheels and body.
 footprint: [[0.32, 0.28], [0.32, -0.28], [-0.32, -0.28], [-0.32, 0.28]]
 footprint_padding: 0.05
+# Live obstacles from the scan (marking = add, clearing = ray-trace free space).
 obstacle_layer:
   enabled: true
   observation_sources: scan
@@ -15,6 +16,7 @@ obstacle_layer:
     inf_is_valid: true
     obstacle_range: 3.0
     raytrace_range: 3.5
+# Cost around every obstacle. Normal/Tight mode changes both values at runtime (scripts/nav_modes.py).
 inflation_layer:
   enabled: true
   inflation_radius: 0.70        # cost falls off slowly: the planners prefer a path with a gap

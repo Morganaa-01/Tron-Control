@@ -1,3 +1,5 @@
+# move_base settings: which planners, how often, and what to do when stuck.
+# Normal/Tight mode changes occdist_scale and max_vel_theta at runtime (scripts/nav_modes.py).
 base_global_planner: global_planner/GlobalPlanner
 base_local_planner: dwa_local_planner/DWAPlannerROS
 controller_frequency: 10.0
@@ -14,6 +16,7 @@ conservative_reset:
   reset_distance: 2.0
   layer_names: [obstacle_layer]
 
+# Global path on the costmap (Dijkstra). Only known free space is used.
 GlobalPlanner:
   allow_unknown: false          # never plan into unmapped space (the open gaps of the map)
   default_tolerance: 0.2
@@ -24,6 +27,7 @@ GlobalPlanner:
   cost_factor: 3.0
   orientation_mode: 1
 
+# Local planner: samples (forward speed, turn rate) pairs every 0.1 s and scores the 2 s arcs.
 DWAPlannerROS:
   odom_topic: /tron/odom
   # TRON1: forward only, slow. The bridge lifts small non-zero forward commands to

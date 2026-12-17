@@ -1,4 +1,6 @@
 <launch>
+  <!-- Planner part of the navigation: move_base (GlobalPlanner + DWA) and our three helper nodes.
+       Data flow: move_base -> /cmd_vel_nav -> tron_guard -> /cmd_vel -> tron_cmd_bridge (robot). -->
   <arg name="mode" default="normal"/>  <!-- normal | tight (szűk mód); TRON Control can switch it while running -->
   <node pkg="move_base" type="move_base" name="move_base" output="screen" clear_params="true">
     <rosparam file="$(find tron_nav)/params/costmap_common.yaml" command="load" ns="global_costmap"/>
@@ -10,7 +12,8 @@
   </node>
   <!-- obstacle scan + memory of the LiDAR blind zone -> /tron/scan_nav (the costmaps use it) -->
   <node pkg="tron_nav" type="tron_scan_memory.py" name="tron_scan_memory" output="screen"/>
-  <!-- last safety layer: cuts forward motion / turning when the footprint + 5 cm would touch something -->
+  <!-- last safety layer: cuts forward motion / turning when the footprint + margin (4 cm, tight mode 3 cm)
+       would touch something. move_base publishes /cmd_vel_nav, the guard turns it into /cmd_vel. -->
   <node pkg="tron_nav" type="tron_guard.py" name="tron_guard" output="screen"/>
   <!-- 1.6.3: Normál / Szűk mode switch (move_base dynamic_reconfigure + guard limits) -->
   <node pkg="tron_nav" type="tron_mode.py" name="tron_mode" output="screen">

@@ -1,3 +1,5 @@
+# Local costmap: 5 x 5 m window around the robot (odom frame) for DWA. Live obstacles only, no static map,
+# so localization jumps do not shake the local planner. Common settings: costmap_common.yaml.
 local_costmap:
   global_frame: odom
   robot_base_frame: body

@@ -1,3 +1,5 @@
+# Global costmap: whole map (map frame) for GlobalPlanner. Static map + live obstacles + inflation.
+# Footprint, obstacle and inflation settings come from costmap_common.yaml (loaded into this namespace).
 global_costmap:
   global_frame: map
   robot_base_frame: body
