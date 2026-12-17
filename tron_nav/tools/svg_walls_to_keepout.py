@@ -17,6 +17,7 @@ import yaml
 
 
 def main():
+    """Read the SVG <line> elements, convert their pixel ends to map metres, print a keepout yaml."""
     ap = argparse.ArgumentParser()
     ap.add_argument('svg')
     ap.add_argument('map_yaml')
@@ -29,6 +30,7 @@ def main():
         else os.path.join(os.path.dirname(a.map_yaml), meta['image'])
     )
     with open(img, 'rb') as f:
+        # Only the PGM header is needed: P5, width, height, maxval.
         head = f.read(64).split()
     height = int(head[2])
     res, ox, oy = float(meta['resolution']), float(meta['origin'][0]), float(meta['origin'][1])
@@ -38,6 +40,7 @@ def main():
     )
 
     def to_m(px, py):
+        """SVG pixel (x right, y down) -> map metres (x right, y up), using the cell centre."""
         px, py = float(px) + a.offset[0], float(py) + a.offset[1]
         return [round(ox + (px + 0.5) * res, 3), round(oy + (height - py - 0.5) * res, 3)]
 

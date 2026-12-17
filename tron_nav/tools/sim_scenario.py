@@ -28,6 +28,7 @@ from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamp
 from move_base_msgs.msg import MoveBaseAction, MoveBaseGoal
 from std_msgs.msg import String
 
+# Shared state, filled by the ROS callbacks below and read by main().
 state = {
     'truth': None,
     'loc': None,
@@ -43,6 +44,7 @@ state = {
 
 
 def on_guard(m):
+    """Count guard back-outs and STOP events for the report."""
     if m.data.startswith('BACK OUT') and not m.data.startswith('BACK OUT stopped'):
         state['backouts'] += 1
     elif m.data.startswith('STOP'):
@@ -50,6 +52,7 @@ def on_guard(m):
 
 
 def on_mode(m):
+    """Remember the latest tron_mode result (used to confirm --mode)."""
     try:
         state['mode'] = json.loads(m.data)
     except ValueError:
@@ -57,6 +60,7 @@ def on_mode(m):
 
 
 def on_event(m):
+    """Simulator events: keep the latest MINCLEAR value, collect everything else (COLLISION, BOX)."""
     if m.data.startswith('MINCLEAR'):
         state['minclear'] = float(m.data.split()[1])
     else:
@@ -72,10 +76,12 @@ def chair_legs(x, y, yaw, size=0.45, leg=0.03):
 
 
 def yaw_of(q):
+    """Yaw angle (rad) of a quaternion."""
     return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
 
 
 def on_truth(m):
+    """Simulator ground truth: add up the driven path length."""
     p = (m.pose.position.x, m.pose.position.y, yaw_of(m.pose.orientation))
     if state['last'] is not None:
         state['path'] += math.hypot(p[0] - state['last'][0], p[1] - state['last'][1])
@@ -83,6 +89,7 @@ def on_truth(m):
 
 
 def on_loc(m):
+    """Localizer status: track the largest error between the localized pose and the truth."""
     d = json.loads(m.data)
     state['loc'] = d
     if d.get('localized') and d.get('pose') and state['truth']:
@@ -91,6 +98,9 @@ def on_loc(m):
 
 
 def main():
+    """Run one test case (steps 1-4 of the module docstring) and print the JSON report.
+    Exit code: 0 = pass, 1 = fail, 2 = setup problem.
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument('--start', type=float, nargs=3, required=True)
     ap.add_argument('--goal', type=float, nargs=2, required=True)
@@ -141,6 +151,7 @@ def main():
     pub_box = rospy.Publisher('/tron_sim/add_box', PointStamped, queue_size=10)
 
     def drop(x, y, size):
+        """Ask tron_sim to add a box (x, y, size) in the map frame."""
         b = PointStamped()
         b.header.frame_id = 'map'
         b.point.x, b.point.y, b.point.z = x, y, size
@@ -165,6 +176,7 @@ def main():
         print(json.dumps(report))
         return 2
     time.sleep(2.0)
+    # Step 1: a slightly wrong initial pose, like a human click in RViz.
     ip = PoseWithCovarianceStamped()
     ip.header.frame_id, ip.header.stamp = 'map', rospy.Time.now()
     yaw = math.radians(a.start[2] + 5)
@@ -179,6 +191,7 @@ def main():
         print(json.dumps(report))
         return 1
     time.sleep(1.0)
+    # Step 2: how far is the localizer from the truth after the start?
     lp, tr = state['loc'].get('pose'), state['truth']
     report['init_error_m'] = round(math.hypot(lp[0] - tr[0], lp[1] - tr[1]), 3)
     report['init_error_deg'] = round(abs((lp[2] - math.degrees(tr[2]) + 180) % 360 - 180), 1)
@@ -194,18 +207,21 @@ def main():
             report['result'] = 'mode %s not confirmed: %s' % (a.mode, state['mode'])
             print(json.dumps(report))
             return 1
+    # Fixed obstacles (--boxes) go in before the goal.
     for i in range(0, len(a.boxes or []), 3):
         drop(*a.boxes[i : i + 3])
     if a.boxes:
         time.sleep(1.5)  # let the costmaps see them
 
     def goal_msg(xy):
+        """move_base goal at map (x, y), heading 0 (the goal heading is not checked)."""
         g = MoveBaseGoal()
         g.target_pose.header.frame_id, g.target_pose.header.stamp = 'map', rospy.Time.now()
         g.target_pose.pose.position.x, g.target_pose.pose.position.y = xy
         g.target_pose.pose.orientation.w = 1.0
         return g
 
+    # --then-goal: drive the first goal (into a niche), then report only on the second one (out).
     if a.then_goal:
         client.send_goal(goal_msg(a.goal))
         client.wait_for_result(rospy.Duration(a.timeout))
@@ -220,6 +236,7 @@ def main():
     state['path'] = 0.0
     t_start = time.time()
     client.send_goal(goal_msg(a.goal))
+    # Step 3: drive, and drop the timed obstacles (box / chair / "ahead" variants) once each.
     box_sent = a.box is None
     ahead_sent = a.box_ahead is None
     chair_sent = a.chair is None
@@ -272,6 +289,7 @@ def main():
             'guard_stops': state['guard_stops'],
         }
     )
+    # Step 4: pass/fail rule (see the module docstring).
     ok_result = report['result'] == 'SUCCEEDED' or (
         a.may_stop and report['result'] in ('ABORTED', 'CANCELLED')
     )

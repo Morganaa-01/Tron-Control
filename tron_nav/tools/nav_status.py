@@ -29,6 +29,7 @@ from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as NavPath
 from std_msgs.msg import Empty, String
 
+# actionlib goal status numbers -> names (actionlib_msgs/GoalStatus).
 STATUS = {
     0: 'PENDING',
     1: 'ACTIVE',
@@ -45,6 +46,7 @@ lock = threading.Lock()
 
 
 def out(d):
+    """Write one JSON line to stdout (TRON Control reads it). The lock keeps lines from different threads whole."""
     with lock:
         sys.stdout.write(json.dumps(d) + '\n')
         sys.stdout.flush()
@@ -62,6 +64,7 @@ def send(pub, msg, wait=3.0):
     return True
 
 
+# ROS node name prefix -> pipeline stage key shown in the GUI live panel.
 NODES = {
     'laserMapping': 'fastlio',
     'tron_scan_odom': 'scan',
@@ -73,6 +76,7 @@ NODES = {
 
 
 def path_length(points):
+    """Length (m) of a polyline given as [(x, y), ...]."""
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:]))
 
 
@@ -95,6 +99,7 @@ class Live:
         self.nodes = None  # set of running node keys, None = unknown
 
     def summary(self):
+        """The "live" JSON: ages of odometry / scan, plan length, command, distance left, pose, nodes."""
         now = self.clock()
         d = {'type': 'live', 'goal_status': self.goal_status, 'guard': self.guard}
         d['odom_age'] = round(now - self.odom_t, 1) if self.odom_t else None
@@ -114,6 +119,7 @@ class Live:
 
 
 def running_nodes(names):
+    """Map ROS node names to pipeline stage keys (fastlio, scan, loc, planner, guard, bridge)."""
     found = set()
     for name in names:
         base = name.rsplit('/', 1)[-1]
@@ -138,6 +144,7 @@ def init_message(x, y, yaw_deg, sigma_xy=0.0, sigma_yaw_deg=0.0):
     p.pose.pose.position.x, p.pose.pose.position.y = x, y
     p.pose.pose.orientation.z, p.pose.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
     cov = [0.0] * 36
+    # Covariance is a 6x6 matrix in row order: [0] = xx, [7] = yy, [35] = yaw-yaw.
     cov[0] = cov[7] = sigma_xy**2
     cov[35] = math.radians(sigma_yaw_deg) ** 2
     p.pose.covariance = cov
@@ -145,10 +152,17 @@ def init_message(x, y, yaw_deg, sigma_xy=0.0, sigma_yaw_deg=0.0):
 
 
 def main():
+    """Subscribe to everything the GUI shows, start the 1 Hz "live" report thread, then read
+    commands from stdin until TRON Control closes the pipe.
+
+    Two kinds of output: events (loc, goal, guard, sim, mode, info) are written as soon as they
+    arrive; the "live" summary is written once a second by report().
+    """
     rospy.init_node('tron_control_nav_status', anonymous=True, disable_signals=True)
     last = {'goal': None}
 
     def on_loc(m):
+        """Forward the localizer status JSON as {"type": "loc", ...}."""
         try:
             d = json.loads(m.data)
         except ValueError:
@@ -157,6 +171,7 @@ def main():
         out(d)
 
     def on_status(m):
+        """move_base goal status: report only when the newest goal or its status changes."""
         s = m.status_list[-1] if m.status_list else None
         key = (s.goal_id.id, s.status) if s else None
         if key != last['goal']:
@@ -174,6 +189,7 @@ def main():
     rospy.Subscriber('/tron_sim/events', String, lambda m: out({'type': 'sim', 'text': m.data}), queue_size=5)
 
     def on_mode_state(m):
+        """Forward tron_mode's result as {"type": "mode", ...}."""
         try:
             d = json.loads(m.data)
         except ValueError:
@@ -186,30 +202,38 @@ def main():
     live = Live()
 
     def on_goal_status(m):
+        """Live panel: the newest goal status word."""
         s = m.status_list[-1] if m.status_list else None
         live.goal_status = STATUS.get(s.status, str(s.status)) if s else 'IDLE'
 
     def on_plan(m):
+        """Live panel: global plan length."""
         live.plan_len = path_length([(p.pose.position.x, p.pose.position.y) for p in m.poses])
         live.plan_t = time.time()
 
     def on_cmd(m):
+        """Live panel: the command that really goes to the bridge (/cmd_vel, after the guard)."""
         live.cmd = (m.linear.x, m.angular.z)
         live.cmd_t = time.time()
 
     def on_pose(m):
+        """Live panel: localized pose."""
         live.pose = (m.pose.pose.position.x, m.pose.pose.position.y)
 
     def on_goal(m):
+        """Live panel: current goal position."""
         live.goal = (m.pose.position.x, m.pose.position.y)
 
     def on_guard(m):
+        """Live panel: last guard event."""
         live.guard = m.data
 
     def on_odom(_):
+        """Live panel: odometry is alive."""
         live.odom_t = time.time()
 
     def on_scan(_):
+        """Live panel: scan is alive (AnyMsg: no need to decode it)."""
         live.scan_t = time.time()
 
     rospy.Subscriber('/move_base/status', GoalStatusArray, on_goal_status, queue_size=2)
@@ -222,6 +246,7 @@ def main():
     rospy.Subscriber('/tron/scan', rospy.AnyMsg, on_scan, queue_size=1)
 
     def report():
+        """Once a second: write the live summary; every 3 s also ask the ROS master which nodes run."""
         master = rosgraph.Master(rospy.get_name())
         tick = 0
         while not rospy.is_shutdown():
@@ -241,6 +266,7 @@ def main():
     init = rospy.Publisher('/initialpose', PoseWithCovarianceStamped, queue_size=1)
     mode_pub = rospy.Publisher('/tron/nav_mode', String, queue_size=1, latch=True)
     out({'type': 'ready'})
+    # Command loop (see the module docstring). Unknown lines are ignored.
     for line in sys.stdin:
         parts = line.split()
         if not parts:

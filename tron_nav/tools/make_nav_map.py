@@ -26,6 +26,7 @@ import yaml
 
 
 def read_pgm(path):
+    """Read a binary (P5) PGM image as a uint8 array (row 0 = top of the image)."""
     with open(path, 'rb') as f:
         data = f.read()
     tokens, pos = [], 0
@@ -46,12 +47,14 @@ def read_pgm(path):
 
 
 def write_pgm(path, img):
+    """Write a uint8 array as a binary (P5) PGM image."""
     with open(path, 'wb') as f:
         f.write(b'P5\n%d %d\n255\n' % (img.shape[1], img.shape[0]))
         f.write(img.astype(np.uint8).tobytes())
 
 
 def dilate(mask, r):
+    """Grow a boolean mask by a disc of radius r cells (simple shift-and-OR, no scipy needed)."""
     h, w = mask.shape
     pad = np.pad(mask, r)
     out = np.zeros_like(mask)
@@ -78,6 +81,7 @@ def inside_polygon(xs, ys, poly):
 
 
 def segment_mask(xs, ys, a, b, half_width):
+    """Cells within half_width metres of the line segment a-b (used for wall segments)."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     d = b - a
     L2 = float(d @ d) or 1e-12
@@ -87,6 +91,7 @@ def segment_mask(xs, ys, a, b, half_width):
 
 
 def main():
+    """Read the map and the keepout file, build the nav map (steps 1-2 above), write OUT_PREFIX.pgm/.yaml."""
     ap = argparse.ArgumentParser()
     ap.add_argument('map_yaml')
     ap.add_argument('keepout_yaml')
@@ -111,6 +116,8 @@ def main():
     ys = oy + (h - np.arange(h) - 0.5) * res
     X, Y = np.meshgrid(xs, ys)
     ko = yaml.safe_load(open(a.keepout_yaml)) or {}
+    # free2 = observed floor, grown by --close (fills the dot pattern), never over real walls or outside the area.
+    # wall  = a band just outside the allowed area, plus extra wall segments and forbidden zones.
     allowed = inside_polygon(X, Y, ko['area']) if ko.get('area') else np.ones_like(occ)
     free2 = (free | dilate(free, max(1, int(round(a.close / res))))) & ~occ & allowed
     wall = ~allowed & (dilate(allowed, max(1, int(round(a.wall_width / res)))))
@@ -118,6 +125,7 @@ def main():
         wall |= segment_mask(X, Y, seg[0], seg[1], a.wall_width / 2)
     for zone in ko.get('zones') or []:
         wall |= inside_polygon(X, Y, zone)
+    # map_server grey levels: 254 = free, 0 = occupied, 205 = unknown.
     out = np.full(img.shape, 205, np.uint8)  # unknown
     out[free2] = 254
     out[occ] = 0
