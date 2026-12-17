@@ -1,9 +1,12 @@
-# Simulated walking person for the Campus Heart Gazebo world (sim only, port 11321).
-# A 1.7 m tall cylinder walks back and forth between two points until Ctrl+C.
-# The walk is shortened to the free floor of /campus/map, so it never enters walls or stands.
-# Ctrl+C stops it where it is: it stays in the world as an obstacle the robot sees.
-# usage: python3 walker.py [x1 y1 x2 y2 speed]   default: across the corridor at x=-8.4
-#        python3 walker.py --park                 moves the person out of the world
+"""Simulated walking person for the Campus Heart Gazebo world (sim only, port 11321).
+
+A 1.7 m tall cylinder walks back and forth between two points until Ctrl+C.
+The walk is shortened to the free floor of /campus/map, so it never enters walls or stands.
+Ctrl+C stops it where it is: it stays in the world as an obstacle the robot sees.
+usage: python3 walker.py [x1 y1 x2 y2 speed]   default: across the corridor at x=-8.4
+       python3 walker.py --park                 moves the person out of the world
+"""
+
 import sys, math, time, rospy
 from gazebo_msgs.msg import ModelState
 from gazebo_msgs.srv import SpawnModel, SetModelState
@@ -22,6 +25,7 @@ setm = rospy.ServiceProxy('/gazebo/set_model_state', SetModelState)
 
 
 def place(pose):
+    """Move the person model to `pose` in Gazebo."""
     m = ModelState()
     m.model_name = NAME
     m.pose = pose
@@ -51,6 +55,7 @@ R, OX, OY, W, H = (
 
 
 def blocked(x, y, clearance=0.35):
+    """Is any map cell within `clearance` m of (x, y) not free (or outside the map)?"""
     n = int(clearance / R)
     i0, j0 = int((x - OX) / R), int((y - OY) / R)
     for a in range(-n, n + 1):
@@ -63,6 +68,7 @@ def blocked(x, y, clearance=0.35):
 
 def clip(xa, ya, xb, yb):
     # from the middle of the segment walk outwards and keep the last free point in each direction
+    """Shorten the walk a-b to the free floor around its middle; exits if the middle itself is blocked."""
     mx, my = (xa + xb) / 2, (ya + yb) / 2
     if blocked(mx, my):
         sys.exit('The middle of the walk is not on free floor; choose other points.')

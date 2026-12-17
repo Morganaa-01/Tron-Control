@@ -219,6 +219,7 @@ def summarize(report):
 
 
 def robot_ip():
+    """Robot IP from the TRON Control settings, default 10.192.1.3."""
     try:
         return (
             json.loads((Path.home() / '.config/tron-control/settings.json').read_text()).get('ip')
@@ -229,6 +230,7 @@ def robot_ip():
 
 
 def main():
+    """Parse options, sample the ROS graph, save the report, optionally print a JSON summary line."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

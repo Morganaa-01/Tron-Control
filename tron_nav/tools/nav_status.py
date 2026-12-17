@@ -84,6 +84,7 @@ class Live:
     """Collects the newest value of every stage; summary() is the "live" JSON (no ROS needed)."""
 
     def __init__(self, clock=time.time):
+        """All values start as "never seen" (time 0 / None)."""
         self.clock = clock
         self.pose = None  # (x, y) map, from /tron/pose
         self.pose_t = 0.0

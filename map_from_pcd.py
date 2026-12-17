@@ -47,10 +47,13 @@ CHUNK = 4000000
 
 
 class MapError(RuntimeError):
+    """A problem the user can fix (bad file, wrong options); shown as a message, not a traceback."""
+
     pass
 
 
 def read_header(path):
+    """Read the PCD header (up to the DATA line): returns ({KEY: [values]}, byte offset of the data)."""
     header = {}
     with open(str(path), 'rb') as f:
         for _ in range(64):
@@ -126,6 +129,7 @@ def load_xyz(path):
 
 
 def chunks(sources):
+    """Yield finite xyz points of all sources in blocks of CHUNK points (bounded memory for big maps)."""
     for data, n in sources:
         for start in range(0, n, CHUNK):
             part = data[start : start + CHUNK]
@@ -137,6 +141,7 @@ def chunks(sources):
 
 
 def sample(sources, total, target=300000):
+    """About `target` evenly spaced finite points from all sources (enough to fit the floor quickly)."""
     step = max(1, total // target)
     picked = []
     for data, n in sources:
@@ -150,6 +155,7 @@ def sample(sources, total, target=300000):
 
 
 def _refine(points, normal, d, threshold):
+    """Refine a plane (normal, d) by least squares (SVD) on its inliers, three times."""
     for _ in range(3):  # least-squares refinement on the inliers
         inlier = points[np.abs(points.dot(normal) + d) < threshold]
         if inlier.shape[0] < 3:
@@ -254,6 +260,12 @@ def build_map(
     max_tilt=40.0,
     sensor_height=(0.2, 1.4),
 ):
+    """Build the 2D map image and a report dict from PCD files. Steps:
+    1. fit the floor plane on a sample and compute the rotation that makes it level,
+    2. find the map extent (robust percentiles + margin),
+    3. stream all points: count obstacle points (min..max height) and floor points per cell,
+    4. occupied if >= min_points obstacle points, else free if the floor was seen, else unknown.
+    """
     if np is None:
         raise MapError('numpy is missing. On the Dell: sudo apt install python3-numpy')
     if not (0.01 <= resolution <= 1.0):
@@ -322,6 +334,7 @@ def build_map(
 
 
 def unique_base(base):
+    """First free output name: base, base_2, base_3, ... (existing maps are never overwritten)."""
     base = Path(base)
     candidate = base
     i = 2
@@ -332,6 +345,7 @@ def unique_base(base):
 
 
 def write_map(image, report, base):
+    """Write NAME.pgm, NAME.yaml (map_server format) and NAME_report.json; return their paths."""
     base = unique_base(base)
     pgm = Path(str(base) + '.pgm')
     yaml = Path(str(base) + '.yaml')
@@ -353,6 +367,7 @@ def write_map(image, report, base):
 
 
 def summary(report):
+    """Human-readable summary lines of a report (printed and shown in TRON Control)."""
     w, h = report['size_cells']
     r = report['resolution_m']
     lines = [
@@ -376,6 +391,7 @@ def summary(report):
 
 
 def main(argv=None):
+    """Command line entry: build and write the map; the last stdout line is JSON for TRON Control."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

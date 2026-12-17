@@ -14,6 +14,9 @@ CAMPUS_HEART_START = {'-x': '-12.8', '-y': '-2.3', '-Y': '0.0'}
 
 
 def simulation_command(workspace, launch='', world=''):
+    """Shell command for a local Gazebo run on ROS master port 11321: a chosen TRON1 Gazebo launch
+    file, or gazebo_ros empty_world (optionally with a .world file). Paths are validated first.
+    """
     workspace = Path(workspace).expanduser().resolve()
     setup = workspace / 'devel/setup.bash'
     if not setup.is_file():
@@ -246,6 +249,7 @@ else:
 
 
 def viewer_command(paths):
+    """pcl_viewer command line for existing .pcd files (raises ValueError otherwise)."""
     paths = [str(Path(p).expanduser().resolve()) for p in paths]
     if not paths or any(not Path(p).is_file() or Path(p).suffix.lower() != '.pcd' for p in paths):
         raise ValueError('Choose existing .pcd files')

@@ -27,6 +27,7 @@ FIELDS = [
 
 
 def main():
+    """Republish /livox/lidar as PointCloud2, merging --merge scans, only while someone subscribes."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--merge', type=int, default=2, help='scans merged into one cloud')
     parser.add_argument('--max-range', type=float, default=40.0)
@@ -36,6 +37,7 @@ def main():
     buffer = []
 
     def callback(msg):
+        """One Livox frame: drop invalid / far points, buffer, publish when enough scans are merged."""
         if pub.get_num_connections() == 0:
             buffer.clear()
             return

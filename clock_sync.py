@@ -9,6 +9,10 @@ import time
 
 
 def sync(ip):
+    """Set the robot clock to the Dell clock over ssh (sudo date; the password is typed in this terminal).
+    Refuses while LiDAR, mapping or recording runs on the robot, because a clock jump would
+    corrupt their time stamps.
+    """
     ipaddress.IPv4Address(ip)
     ssh = [
         'ssh',

@@ -10,17 +10,20 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
+# Map grid: 5 cm cells, 32 x 17 m, lower-left corner at ORIGIN (m). START = robot start (x, y).
 RES, WIDTH, HEIGHT, ORIGIN = 0.05, 640, 340, (-16.0, -8.5)
 FLOOR_MODEL = 'tron_test_floor'
 START = (-12.8, -2.3)
 
 
 def pose(node):
+    """The 6 numbers of a <pose> element (x y z roll pitch yaw), zeros if missing."""
     element = node.find('pose')
     return [float(v) for v in element.text.split()] if element is not None else [0.0] * 6
 
 
 def occupied_cells(world):
+    """Grid cells covered by any box collision in the world (the floor model excluded)."""
     cells = set()
     for model in ET.parse(str(world)).getroot().iter('model'):
         if model.get('name') == FLOOR_MODEL:
@@ -61,6 +64,7 @@ def occupied_cells(world):
 
 
 def reachable(cells):
+    """Free cells reachable from START (flood fill); unreachable pockets become walls in the map."""
     first = (int((START[0] - ORIGIN[0]) / RES), int((START[1] - ORIGIN[1]) / RES))
     if first in cells:
         raise ValueError('Start position is inside an obstacle')
@@ -75,6 +79,7 @@ def reachable(cells):
 
 
 def main(world, output):
+    """Write campus_map.pgm / campus_map.yaml into OUTPUT_DIR (free = reachable, everything else occupied)."""
     free = reachable(occupied_cells(world))
     data = bytes(254 if (i, HEIGHT - 1 - row) in free else 0 for row in range(HEIGHT) for i in range(WIDTH))
     Path(output, 'campus_map.pgm').write_bytes(b'P5\n%d %d\n255\n' % (WIDTH, HEIGHT) + data)
