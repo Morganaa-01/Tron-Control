@@ -186,8 +186,17 @@ def environment(ip):
     )
 
 
+# ---------------------------------------------------------------------------------------------------
+# Translations (Hungarian -> English)
+# ---------------------------------------------------------------------------------------------------
+# The UI is written in Hungarian. TRANSLATIONS gives the English text of every UI string;
+# REVERSE goes back (needed when the language is switched while texts are already on screen).
+# Every Hungarian text maps to a different English text, so REVERSE is exact.
+# Project rule (since 1.6.4): every new UI text gets its English version here
+# (Navigation tab texts: nav_panel.TEXTS_EN).
 LANGUAGE = 'hu'
 TRANSLATIONS = {
+    # Robot • mapping tab: buttons, hints, dialogs and log messages (1.5.6)
     'TRON Control • Jenna': 'TRON Control • Jenna',
     'Kapcsolódás → LiDAR → térképezés → mentés → másolás': 'Connect → LiDAR → mapping → save → copy',
     '⚿  SSH beállítása': '⚿  Set up SSH',
@@ -201,7 +210,6 @@ TRANSLATIONS = {
     '③  LiDAR indítása': '③  Start LiDAR',
     'Livox MID-360 • pontfelhő és IMU.': 'Livox MID-360 • point cloud and IMU.',
     '④  Térképezés indítása': '④  Start mapping',
-    'FAST-LIO • minden felvétel külön mappába kerül.': 'FAST-LIO • each new recording gets a separate file.',
     '⑤  Élő térkép megnyitása': '⑤  Open live map',
     'RViz a Dell gépen; a mentett beállítás kiválasztható.': 'RViz on the Dell; choose a saved configuration.',
     '⑥  Leállítás és mentés': '⑥  Stop and save',
@@ -213,7 +221,6 @@ TRANSLATIONS = {
     'Másolás célja:': 'Copy destination:',
     'Tallózás…': 'Browse…',
     'RViz-beállítás…': 'RViz configuration…',
-    'Mentés: egy PCD a leállításkor; addig RAM-ban gyűlik. Először rövid próba.': 'Saving: recorded points stay in memory until mapping stops. Start with a short test.',
     'Napló • a zöld állapotot a ROS ellenőrzése igazolja, nem pusztán a gombnyomás.': 'Log • ROS checks confirm the running status; clicking a button alone does not.',
     'Első használat: SSH beállítása, majd Kapcsolat ellenőrzése. A jelszót nem tároljuk.\nA már meglévő Jenna_test_map.pcd másolásához a 7. gombot válaszd.\n': 'First use: Set up SSH, then Check connection. Your password is not stored.\nTo copy the existing Jenna_test_map.pcd, use button 7.\n',
     'HIBA: ': 'ERROR: ',
@@ -251,7 +258,6 @@ TRANSLATIONS = {
     'Mentve saját néven: ': 'Saved with a unique name: ',
     '\nPCD-ellenőrzés: ': '\nPCD verification: ',
     'Meglévő térkép': 'Existing map',
-    'Roboton lévő felvételmappa vagy régi fájl neve (.pcd nélkül):': 'File name on robot (without .pcd):',
     'Név': 'Name',
     'Csak angol betű, szám, kötőjel és aláhúzás.': 'Use only English letters, digits, hyphens and underscores.',
     'Már létezik a célfájl: ': 'Destination already exists: ',
@@ -271,92 +277,179 @@ TRANSLATIONS = {
     'Leállítsam az itt indított LiDAR-t és ROS központot? A külső folyamatokhoz nem nyúlok.': 'Stop LiDAR and ROS master started here? External processes will be left running.',
     'Az itt indított folyamatok leálltak. Most bezárhatod az ablakot.\n': 'Processes started here have stopped. You can close this window now.\n',
     'Nyelv / Language:': 'Nyelv / Language:',
+    # Robot terminal and log windows
+    '▣  Robot terminál': '▣  Robot terminal',
+    '▣ Napló': '▣ Log',
+    'Jelszó: az SSH beállítása gomb termináljában. Gépeléskor nem látszanak karakterek.': 'Password: enter it in the Set up SSH terminal. Typed characters are not displayed.',
+    'A ROS, LiDAR és FAST-LIO egyszerre fut. A külön naplóterminálok bezárása nem állítja le őket.': 'ROS, LiDAR and FAST-LIO run concurrently. Closing their log terminals does not stop them.',
+    'Ehhez a folyamathoz még nincs saját napló. Ha külső terminálban fut, ott követhető.': 'No managed log yet. If started externally, follow it in its original terminal.',
+    'Naplóterminál nem nyitható meg: ': 'Could not open log terminal: ',
+    'NAPLÓABLAK — csak megfigyelés. A leállítást és mentést a vezérlőablakban végezd.\n': 'LOG WINDOW — viewing only. Stop and save from the control window.\n',
+    'Robot terminál: a kézi parancsok nem kerülnek az alkalmazás folyamatkezelésébe.\n': 'Robot terminal: manual commands are not managed by the application.\n',
+    'Folyamat kilépési kódja: ': 'Process exit code: ',
+    # Wording corrected in later versions
+    'Mentés: egy PCD a leállításkor; addig RAM-ban gyűlik. Először rövid próba.': 'Saving: one PCD when mapping stops; points accumulate in RAM. Start with a short test.',
+    'FAST-LIO • minden felvétel külön mappába kerül.': 'FAST-LIO • each recording gets a separate folder.',
+    'Roboton lévő felvételmappa vagy régi fájl neve (.pcd nélkül):': 'Recording folder or legacy file name on robot (without .pcd):',
+    'Előbb fejezd be az előző felvétel mentését.': 'Finish saving the previous recording first.',
+    # Tabs, Data • checks tab, raw recording, Simulation • Gazebo tab
+    'Robot • térképezés': 'Robot • mapping',
+    'Adatok • ellenőrzés': 'Data • checks',
+    'Szimuláció • Gazebo': 'Simulation • Gazebo',
+    'Adatok és indulási ellenőrzés': 'Data and preflight checks',
+    '▣ Mentett pontfelhő megnyitása': '▣ Open saved point cloud',
+    '✓ Indulási ellenőrzés': '✓ Preflight checks',
+    '● Nyers rögzítés indítása': '● Start raw recording',
+    '■ Nyers rögzítés lezárása': '■ Stop raw recording',
+    '⇩ Nyers felvétel másolása': '⇩ Copy raw recording',
+    'Nyers adatok: LiDAR + IMU, opcionálisan TF és Odometry. 1 GiB-os részek.\nA térképezés és a nyers rögzítés külön indul és külön áll le.\nA műveletek eredménye a Robot fül naplójában látható.': 'Raw data: LiDAR + IMU, plus TF and Odometry when available. 1 GiB parts.\nMapping and raw recording start and stop separately.\nResults appear in the Robot tab log.',
+    'SZIMULÁCIÓ • csak a Dell gépen': 'SIMULATION • on the Dell only',
+    'Külön ROS: 127.0.0.1:11321 • Gazebo: 11355\nAz üres világ robot nélkül is használható. A TRON1 modellhez válaszd ki a már telepített Gazebo launch fájlt.': 'Separate ROS: 127.0.0.1:11321 • Gazebo: 11355\nUse an empty world without the robot. For the TRON1 model, select its installed Gazebo launch file.',
+    'Helyi workspace:': 'Local workspace:',
+    'TRON1 Gazebo indítófájl:': 'TRON1 Gazebo launch file:',
+    'Indítófájl kiválasztása': 'Choose launch file',
+    '▷ Üres vagy kiválasztott világ': '▷ Empty or selected world',
+    '▣ TRON1 szimuláció indítása': '▣ Start TRON1 simulation',
+    '▤ Világfájl kiválasztása': '▤ Choose world file',
+    '■ Szimuláció leállítása': '■ Stop simulation',
+    'Indulási ellenőrzés: ': 'Preflight checks: ',
+    'A robot és a laptop órája több mint 5 másodperccel eltér.': 'Robot and laptop clocks differ by more than 5 seconds.',
+    'Az óra és az erőforrásadatok ellenőrizve. A részleteket nézd meg a naplóban.\n': 'Clock and resource data checked. See the log for details.\n',
+    'A pontfelhőnéző hiányzik. A Dell termináljában: sudo apt install pcl-tools': 'Point cloud viewer is missing. In the Dell terminal: sudo apt install pcl-tools',
+    'A szimuláció már fut.': 'Simulation is already running.',
+    'Szimuláció indítása kérve; külön helyi ROS: 11321. Ellenőrizd a Gazebo ablakát.\n': 'Simulation launch requested; separate local ROS: 11321. Check the Gazebo window.\n',
+    'Szimuláció leállítása kérve.\n': 'Simulation stop requested.\n',
+    'Előbb zárd le az előző nyers felvételt.': 'Close the previous raw recording first.',
+    'Már fut nyers adatrögzítő.': 'A raw recorder is already running.',
+    'A nyers rögzítő hibával lépett ki; őrizd meg a fájlokat.': 'Raw recorder exited with an error; preserve the files.',
+    'Nyers felvétel lezárva: ': 'Raw recording closed: ',
+    'A roboton lévő nyers felvételmappa neve:': 'Raw recording folder name on robot:',
+    'Kevés szabad tárhely vagy memória. Futtasd az indulási ellenőrzést.': 'Low free disk space or memory. Run preflight checks.',
+    'Előbb állítsd le a szimulációt a Gazebo fülön.': 'Stop simulation in the Gazebo tab first.',
+    # Tab names and the obstacle test world
+    '▦ Akadályos tesztvilág': '▦ Obstacle test world',
+    # Closing the window while navigation runs
+    'A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.': 'Navigation is running. First: Navigation tab → ⑥ Stop navigation.',
+    'A navigáció fut. Leállítsam most (⑥)? Utána zárd be újra az ablakot.': 'Navigation is running. Stop it now (⑥)? Then close the window again.',
+    # 1.6.1: clean close
+    'Térképezés vagy felvétel fut. Előbb mentsd (⑥ Leállítás és mentés), különben elveszik.': 'Mapping or recording is running. Save it first (⑥ Stop and save), otherwise it is lost.',
+    'Kilépés': 'Quit',
+    'Leállítsam a navigációt és minden itt indított folyamatot, és kilépjek?\n\nA LimX vezérlőhöz nem nyúlok. A robotot a távirányítóval ültesd le.': 'Stop navigation and everything started here, then quit?\n\nThe LimX controller is not touched. Sit the robot down with the remote.',
+    'Kilépés: a folyamatok leállítása…\n': 'Quitting: stopping processes…\n',
+    'leállítás…': 'stopping…',
+    # Robot clock sync
+    'Óra szinkronizálása': 'Sync robot clock',
+    'Előbb állítsd le a LiDAR-t, térképezést és nyers rögzítést.': 'Stop LiDAR, mapping and raw recording first.',
+    'Az órák egyezése nem igazolható; próbáld újra.': 'Clock agreement could not be confirmed; retry.',
+    'Óra ellenőrizve. A LiDAR újraindítható.\n': 'Clock checked. LiDAR can be restarted.\n',
+    # LiDAR stop and the live proximity monitor
+    'LiDAR leállítása': 'Stop LiDAR',
+    'Élő közelségfigyelő': 'Live proximity monitor',
+    'CSAK JELZÉS – nem állítja meg a robotot': 'INDICATION ONLY – does not stop the robot',
+    'Élő figyelés indítása': 'Start live monitoring',
+    '● friss adat érkezik': '● fresh data received',
+    '○ szándékosan leállítva': '○ intentionally stopped',
+    '! nincs friss adat / leállt': '! no fresh data / stopped',
+    '! ellenőrzés sikertelen / állapot ismeretlen': '! check failed / state unknown',
+    '! Nincs érvényes LiDAR-mérés': '! No valid LiDAR measurement',
+    'Legközelebbi mért felület: %.2f m (szenzorközépponttól)': 'Nearest measured surface: %.2f m (from sensor center)',
+    '… leállítás': '… stopping',
+    'leállt (%s)': 'stopped (%s)',
+    'Előbb állítsd le a térképezést és a nyers rögzítést.': 'Stop mapping and raw recording first.',
+    'A LiDAR leállása nem igazolható.': 'LiDAR shutdown could not be confirmed.',
+    'LiDAR-középponttól mért távolság, minden irányban. A padló és a robot teste is mérés lehet. A 0,5 méternél közelebbi pontokat kihagyja.': 'Distance from LiDAR center in all directions. Floor and robot body may appear. Points closer than 0.5 m are excluded.',
+    'Ez még nem akadálymentességi igazolás. Irány, talajszűrés, robotméret és fékút kalibrálása szükséges.': 'This does not establish a clear path. Direction, ground filtering, robot dimensions and stopping distance need calibration.',
+    # Stop all
+    '■ Minden folyamat leállítása és mentés': '■ Stop all processes and save',
+    # Campus Heart / WF_TRON1B simulation
+    'Helyi ROS master: 127.0.0.1:11321': 'Local ROS master: 127.0.0.1:11321',
+    '▷ Campus Heart indítása (WF_TRON1B)': '▷ Start Campus Heart (WF_TRON1B)',
+    '▷ WF_TRON1B indítása (Isaac Lab)': '▷ Start WF_TRON1B (Isaac Lab)',
+    'A WF_TRON1B gomb az üres tesztpályát és az rqt vezérlést indítja.': 'The WF_TRON1B button opens the empty test world and rqt steering.',
+    # Gazebo worlds and the RViz view
+    '▷ Világ indítása ROBOT NÉLKÜL': '▷ Start world WITHOUT ROBOT',
+    '▦ Akadályos világ ROBOT NÉLKÜL': '▦ Obstacle world WITHOUT ROBOT',
+    'Telepített Gazebo-indítók keresése': 'Find installed Gazebo launches',
+    'Nem találtam Gazebo launch fájlt. Ellenőrizd a workspace útvonalát.': 'No Gazebo launch found. Check the workspace path.',
+    'Válaszd ki a TRON1 indítójának sorszámát:': 'Select the number of the TRON1 launch:',
+    'RViz alapnézet visszaállítása': 'Reset RViz live view',
+    'A következő RViz indítás a TRON1 élő pontfelhőnézetét használja.\n': 'Next RViz launch will use the TRON1 live point cloud view.\n',
+    'Nincs friss térképpontfelhő. Ellenőrizd a kapcsolatot, majd indítsd el a LiDAR-t és a térképezést.': 'No fresh mapped cloud. Check connection, then start LiDAR and mapping.',
+    'A TRON1 modellhez a TRON1 szimuláció indítása gombot használd. A modell saját launch fájlja határozza meg a világát.': 'Use Start TRON1 simulation for the model. Its launch file determines the world.',
+    # Campus Heart A→B navigation and the walking person
+    'Gazebo leállítása…': 'Stopping Gazebo…',
+    'A szimuláció fut.': 'Simulation is running.',
+    'A szimuláció áll.': 'Simulation is idle.',
+    'A szimuláció leállt.': 'Simulation stopped.',
+    'A szimuláció hibával leállt. Nézd meg a naplót.': 'Simulation exited with an error. Check the log.',
+    'Nem sikerült leállítani a szimulációt.': 'Could not stop the simulation.',
+    'Jelenlegi hely mentése kezdőpontként': 'Save current position as start',
+    'A→B navigáció indítása': 'Start A→B navigation',
+    'Előbb indítsd el a Campus Heart szimulációt.': 'Start the Campus Heart simulation first.',
+    'A Campus Heart kezdőpontja mentve.': 'Campus Heart start position saved.',
+    'Nem sikerült beolvasni a robot helyét a Gazebóból.': 'Could not read the robot position from Gazebo.',
+    '■ Navigáció megállítása': '■ Stop navigation',
+    'A navigáció nem fut.': 'Navigation is not running.',
+    'Nem sikerült megállítani a navigációt.': 'Could not stop the navigation.',
+    'Sétáló ember útvonala (m):': 'Walking person route (m):',
+    'seb. m/s': 'speed m/s',
+    '▷ Sétáló ember': '▷ Walking person',
+    '■ Ember megállítása': '■ Stop person',
+    '✕ Ember eltüntetése': '✕ Remove person',
+    'A sétáló ember nem állt meg. Próbáld újra.': 'The walking person did not stop. Try again.',
+    'Sétáló ember eltüntetése kérve.': 'Removing the walking person.',
+    '… eltüntetés': '… removing',
+    '■ megállt, akadályként ott áll': '■ stopped, standing there as an obstacle',
+    '○ eltüntetve': '○ removed',
+    'Előbb indítsd el az A→B navigációt.': 'Start the A→B navigation first.',
+    'A sétáló ember már fut. Új útvonalhoz előbb állítsd meg.': 'The walking person is already running. Stop it first for a new route.',
+    'Sétáló ember indítva.': 'Walking person started.',
+    '● sétál': '● walking',
+    '! hibával leállt: ': '! stopped with an error: ',
+    'A sétáló ember minden mezőjébe számot írj.': 'Every walker field must be a number.',
+    'A sétálás sebessége 0,1 és 1,5 m/s között lehet.': 'Walking speed must be between 0.1 and 1.5 m/s.',
+    'A két pont legalább 0,5 m-re legyen egymástól.': 'The two walker points must be at least 0.5 m apart.',
+    'A navigáció megállítva: a robot lassít és áll.\n': 'Navigation stopped: the robot slows down and stands.\n',
+    # 1.5.7: clock check, survey, 2D map from PCD, start countdown
+    '⌕  Felmérés': '⌕  Survey',
+    '▦ 2D térkép PCD-ből (pgm + yaml)': '▦ 2D map from PCD (pgm + yaml)',
+    'Robotóra': 'Robot clock',
+    '! robotóra eltér': '! robot clock is off',
+    'A robot órája: ': 'Robot clock: ',
+    'Eltérés a Dell órájától: ': 'Difference from the Dell clock: ',
+    'A FAST-LIO és a felvételek időbélyegei így hibásak lesznek; a térképezés nem is indulna.': 'FAST-LIO and recording timestamps would be wrong; mapping would refuse to start.',
+    'Igen: óra szinkronizálása most (a jelszót a megnyíló terminál kéri), utána a LiDAR magától indul.\nNem: LiDAR indítása így is.\nMégse: semmi nem indul.': 'Yes: sync the robot clock now (the terminal asks for the password), then LiDAR starts automatically.\nNo: start LiDAR anyway.\nCancel: nothing starts.',
+    'Robotóra rendben (eltérés: %.1f s).\n': 'Robot clock OK (difference: %.1f s).\n',
+    'LiDAR indítása szinkronizálás után.\n': 'Starting LiDAR after clock sync.\n',
+    'Felmérés fut (kb. 30–60 mp)…': 'Survey running (about 30–60 s)…',
+    'Felmérés (csak olvas, nem indít és nem állít le semmit)': 'Survey (read-only, starts or stops nothing)',
+    'ROS központ': 'ROS master',
+    'Odometria': 'Odometry',
+    'Pontfelhő (3D)': 'Point cloud (3D)',
+    'Sebességparancs (Twist)': 'Velocity command (Twist)',
+    'nem található a ROS-gráfban': 'not found in the ROS graph',
+    'A ROS központ nem érhető el. Előbb indítsd el (②).': 'ROS master is unreachable. Start it first (②).',
+    'Sebességparancs-topic nincs; ez a program nem is küld mozgásparancsot.': 'No velocity command topic; this program never sends motion commands.',
+    'Teljes jelentés: ': 'Full report: ',
+    'A felmérés nem adott eredményt: ': 'The survey returned no result: ',
+    '2D térkép készül; nagy PCD-nél több perc…': 'Building 2D map; several minutes for a large PCD…',
+    '2D térkép kész': '2D map ready',
+    'Térkép-előnézet': 'Map preview',
+    'fekete: akadály • fehér: mért padló • szürke: ismeretlen • (0,0) = a térképezés kezdőpontja': 'black: obstacle • white: measured floor • grey: unknown • (0,0) = mapping start point',
+    'Állj meg a kezdőponton': 'Stand still at the start point',
+    'A robot álljon mozdulatlanul a kezdőponton.\nFAST-LIO indul: %d mp': 'The robot must stand still at the start point.\nFAST-LIO starts in: %d s',
+    'FAST-LIO indul. Maradj mozdulatlanul…': 'FAST-LIO is starting. Stay still…',
+    'FAST-LIO fut. Még néhány másodpercig maradj mozdulatlanul…': 'FAST-LIO is running. Stay still a few more seconds…',
+    'Mehet: a térképezés fut. Lassan, egyenletesen haladj.\n': 'Go: mapping is running. Move slowly and steadily.\n',
+    'Mégse': 'Cancel',
+    'Térképezés megszakítva; semmi nem indult.': 'Mapping cancelled; nothing was started.',
 }
-TRANSLATIONS.update(
-    {
-        '▣  Robot terminál': '▣  Robot terminal',
-        '▣ Napló': '▣ Log',
-        'Jelszó: az SSH beállítása gomb termináljában. Gépeléskor nem látszanak karakterek.': 'Password: enter it in the Set up SSH terminal. Typed characters are not displayed.',
-        'A ROS, LiDAR és FAST-LIO egyszerre fut. A külön naplóterminálok bezárása nem állítja le őket.': 'ROS, LiDAR and FAST-LIO run concurrently. Closing their log terminals does not stop them.',
-        'Ehhez a folyamathoz még nincs saját napló. Ha külső terminálban fut, ott követhető.': 'No managed log yet. If started externally, follow it in its original terminal.',
-        'Naplóterminál nem nyitható meg: ': 'Could not open log terminal: ',
-        'NAPLÓABLAK — csak megfigyelés. A leállítást és mentést a vezérlőablakban végezd.\n': 'LOG WINDOW — viewing only. Stop and save from the control window.\n',
-        'Robot terminál: a kézi parancsok nem kerülnek az alkalmazás folyamatkezelésébe.\n': 'Robot terminal: manual commands are not managed by the application.\n',
-        'Folyamat kilépési kódja: ': 'Process exit code: ',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-TRANSLATIONS.update(
-    {
-        'Mentés: egy PCD a leállításkor; addig RAM-ban gyűlik. Először rövid próba.': 'Saving: one PCD when mapping stops; points accumulate in RAM. Start with a short test.',
-        'FAST-LIO • minden felvétel külön mappába kerül.': 'FAST-LIO • each recording gets a separate folder.',
-        'Roboton lévő felvételmappa vagy régi fájl neve (.pcd nélkül):': 'Recording folder or legacy file name on robot (without .pcd):',
-        'Előbb fejezd be az előző felvétel mentését.': 'Finish saving the previous recording first.',
-    }
-)
-
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-TRANSLATIONS.update(
-    {
-        'Robot • térképezés': 'Robot • mapping',
-        'Adatok • ellenőrzés': 'Data • checks',
-        'Szimuláció • Gazebo': 'Simulation • Gazebo',
-        'Adatok és indulási ellenőrzés': 'Data and preflight checks',
-        '▣ Mentett pontfelhő megnyitása': '▣ Open saved point cloud',
-        '✓ Indulási ellenőrzés': '✓ Preflight checks',
-        '● Nyers rögzítés indítása': '● Start raw recording',
-        '■ Nyers rögzítés lezárása': '■ Stop raw recording',
-        '⇩ Nyers felvétel másolása': '⇩ Copy raw recording',
-        'Nyers adatok: LiDAR + IMU, opcionálisan TF és Odometry. 1 GiB-os részek.\nA térképezés és a nyers rögzítés külön indul és külön áll le.\nA műveletek eredménye a Robot fül naplójában látható.': 'Raw data: LiDAR + IMU, plus TF and Odometry when available. 1 GiB parts.\nMapping and raw recording start and stop separately.\nResults appear in the Robot tab log.',
-        'SZIMULÁCIÓ • csak a Dell gépen': 'SIMULATION • on the Dell only',
-        'Külön ROS: 127.0.0.1:11321 • Gazebo: 11355\nAz üres világ robot nélkül is használható. A TRON1 modellhez válaszd ki a már telepített Gazebo launch fájlt.': 'Separate ROS: 127.0.0.1:11321 • Gazebo: 11355\nUse an empty world without the robot. For the TRON1 model, select its installed Gazebo launch file.',
-        'Helyi workspace:': 'Local workspace:',
-        'TRON1 Gazebo indítófájl:': 'TRON1 Gazebo launch file:',
-        'Indítófájl kiválasztása': 'Choose launch file',
-        '▷ Üres vagy kiválasztott világ': '▷ Empty or selected world',
-        '▣ TRON1 szimuláció indítása': '▣ Start TRON1 simulation',
-        '▤ Világfájl kiválasztása': '▤ Choose world file',
-        '■ Szimuláció leállítása': '■ Stop simulation',
-        'Indulási ellenőrzés: ': 'Preflight checks: ',
-        'A robot és a laptop órája több mint 5 másodperccel eltér.': 'Robot and laptop clocks differ by more than 5 seconds.',
-        'Az óra és az erőforrásadatok ellenőrizve. A részleteket nézd meg a naplóban.\n': 'Clock and resource data checked. See the log for details.\n',
-        'A pontfelhőnéző hiányzik. A Dell termináljában: sudo apt install pcl-tools': 'Point cloud viewer is missing. In the Dell terminal: sudo apt install pcl-tools',
-        'A szimuláció már fut.': 'Simulation is already running.',
-        'Szimuláció indítása kérve; külön helyi ROS: 11321. Ellenőrizd a Gazebo ablakát.\n': 'Simulation launch requested; separate local ROS: 11321. Check the Gazebo window.\n',
-        'Szimuláció leállítása kérve.\n': 'Simulation stop requested.\n',
-        'Előbb zárd le az előző nyers felvételt.': 'Close the previous raw recording first.',
-        'Már fut nyers adatrögzítő.': 'A raw recorder is already running.',
-        'A nyers rögzítő hibával lépett ki; őrizd meg a fájlokat.': 'Raw recorder exited with an error; preserve the files.',
-        'Nyers felvétel lezárva: ': 'Raw recording closed: ',
-        'A roboton lévő nyers felvételmappa neve:': 'Raw recording folder name on robot:',
-        'Kevés szabad tárhely vagy memória. Futtasd az indulási ellenőrzést.': 'Low free disk space or memory. Run preflight checks.',
-        'Előbb állítsd le a szimulációt a Gazebo fülön.': 'Stop simulation in the Gazebo tab first.',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-TRANSLATIONS['▦ Akadályos tesztvilág'] = '▦ Obstacle test world'
-TRANSLATIONS['Navigáció • A→B'] = 'Navigation • A→B'
+# Long Navigation tab texts are shared with nav_panel.py (one source). Short status words
+# (nincs, tiltva, ...) stay out: translate_existing() would replace them inside other log lines.
+# Entries written above win over the shared ones.
 from nav_panel import TEXTS_EN as _NAV_TEXTS
 
-# short status words (nincs, tiltva, ...) stay out: they would be replaced inside other log lines
-TRANSLATIONS.update({k: v for k, v in _NAV_TEXTS.items() if len(k) > 12})
-TRANSLATIONS['A navigáció fut. Előbb: Navigáció fül → ⑥ Navigáció leállítása.'] = (
-    'Navigation is running. First: Navigation tab → ⑥ Stop navigation.'
-)
-TRANSLATIONS['A navigáció fut. Leállítsam most (⑥)? Utána zárd be újra az ablakot.'] = (
-    'Navigation is running. Stop it now (⑥)? Then close the window again.'
-)
-TRANSLATIONS.update(
-    {  # 1.6.1: clean close
-        'Térképezés vagy felvétel fut. Előbb mentsd (⑥ Leállítás és mentés), különben elveszik.': 'Mapping or recording is running. Save it first (⑥ Stop and save), otherwise it is lost.',
-        'Kilépés': 'Quit',
-        'Leállítsam a navigációt és minden itt indított folyamatot, és kilépjek?\n\nA LimX vezérlőhöz nem nyúlok. A robotot a távirányítóval ültesd le.': 'Stop navigation and everything started here, then quit?\n\nThe LimX controller is not touched. Sit the robot down with the remote.',
-        'Kilépés: a folyamatok leállítása…\n': 'Quitting: stopping processes…\n',
-        'leállítás…': 'stopping…',
-    }
-)
+TRANSLATIONS = {**{k: v for k, v in _NAV_TEXTS.items() if len(k) > 12}, **TRANSLATIONS}
 REVERSE = {v: k for k, v in TRANSLATIONS.items()}
 
 
@@ -382,143 +475,6 @@ def translate_existing(text, language):
     table.update({'○ leállt (': '○ stopped ('} if language == 'en' else {'○ stopped (': '○ leállt ('})
     pattern = re.compile('|'.join(re.escape(k) for k in sorted(table, key=len, reverse=True)))
     return pattern.sub(lambda m: table[m.group(0)], text)
-
-
-TRANSLATIONS.update(
-    {
-        'Óra szinkronizálása': 'Sync robot clock',
-        'Előbb állítsd le a LiDAR-t, térképezést és nyers rögzítést.': 'Stop LiDAR, mapping and raw recording first.',
-        'Az órák egyezése nem igazolható; próbáld újra.': 'Clock agreement could not be confirmed; retry.',
-        'Óra ellenőrizve. A LiDAR újraindítható.\n': 'Clock checked. LiDAR can be restarted.\n',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-TRANSLATIONS.update(
-    {
-        'LiDAR leállítása': 'Stop LiDAR',
-        'Élő közelségfigyelő': 'Live proximity monitor',
-        'CSAK JELZÉS – nem állítja meg a robotot': 'INDICATION ONLY – does not stop the robot',
-        'Élő figyelés indítása': 'Start live monitoring',
-        '● friss adat érkezik': '● fresh data received',
-        '○ szándékosan leállítva': '○ intentionally stopped',
-        '! nincs friss adat / leállt': '! no fresh data / stopped',
-        '! ellenőrzés sikertelen / állapot ismeretlen': '! check failed / state unknown',
-        '! Nincs érvényes LiDAR-mérés': '! No valid LiDAR measurement',
-        'Legközelebbi mért felület: %.2f m (szenzorközépponttól)': 'Nearest measured surface: %.2f m (from sensor center)',
-        '… leállítás': '… stopping',
-        'leállt (%s)': 'stopped (%s)',
-        'Előbb állítsd le a térképezést és a nyers rögzítést.': 'Stop mapping and raw recording first.',
-        'A LiDAR leállása nem igazolható.': 'LiDAR shutdown could not be confirmed.',
-        'LiDAR-középponttól mért távolság, minden irányban. A padló és a robot teste is mérés lehet. A 0,5 méternél közelebbi pontokat kihagyja.': 'Distance from LiDAR center in all directions. Floor and robot body may appear. Points closer than 0.5 m are excluded.',
-        'Ez még nem akadálymentességi igazolás. Irány, talajszűrés, robotméret és fékút kalibrálása szükséges.': 'This does not establish a clear path. Direction, ground filtering, robot dimensions and stopping distance need calibration.',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-TRANSLATIONS.update({'■ Minden folyamat leállítása és mentés': '■ Stop all processes and save'})
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-TRANSLATIONS.update(
-    {
-        'Helyi ROS master: 127.0.0.1:11321': 'Local ROS master: 127.0.0.1:11321',
-        '▷ Campus Heart indítása (WF_TRON1B)': '▷ Start Campus Heart (WF_TRON1B)',
-        '▷ WF_TRON1B indítása (Isaac Lab)': '▷ Start WF_TRON1B (Isaac Lab)',
-        'A WF_TRON1B gomb az üres tesztpályát és az rqt vezérlést indítja.': 'The WF_TRON1B button opens the empty test world and rqt steering.',
-    }
-)
-TRANSLATIONS.update(
-    {
-        '▷ Világ indítása ROBOT NÉLKÜL': '▷ Start world WITHOUT ROBOT',
-        '▦ Akadályos világ ROBOT NÉLKÜL': '▦ Obstacle world WITHOUT ROBOT',
-        'Telepített Gazebo-indítók keresése': 'Find installed Gazebo launches',
-        'Nem találtam Gazebo launch fájlt. Ellenőrizd a workspace útvonalát.': 'No Gazebo launch found. Check the workspace path.',
-        'Válaszd ki a TRON1 indítójának sorszámát:': 'Select the number of the TRON1 launch:',
-        'RViz alapnézet visszaállítása': 'Reset RViz live view',
-        'A következő RViz indítás a TRON1 élő pontfelhőnézetét használja.\n': 'Next RViz launch will use the TRON1 live point cloud view.\n',
-        'Nincs friss térképpontfelhő. Ellenőrizd a kapcsolatot, majd indítsd el a LiDAR-t és a térképezést.': 'No fresh mapped cloud. Check connection, then start LiDAR and mapping.',
-        'A TRON1 modellhez a TRON1 szimuláció indítása gombot használd. A modell saját launch fájlja határozza meg a világát.': 'Use Start TRON1 simulation for the model. Its launch file determines the world.',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-TRANSLATIONS.update(
-    {
-        'Gazebo leállítása…': 'Stopping Gazebo…',
-        'A szimuláció fut.': 'Simulation is running.',
-        'A szimuláció áll.': 'Simulation is idle.',
-        'A szimuláció leállt.': 'Simulation stopped.',
-        'A szimuláció hibával leállt. Nézd meg a naplót.': 'Simulation exited with an error. Check the log.',
-        'Nem sikerült leállítani a szimulációt.': 'Could not stop the simulation.',
-        'Jelenlegi hely mentése kezdőpontként': 'Save current position as start',
-        'A→B navigáció indítása': 'Start A→B navigation',
-        'Előbb indítsd el a Campus Heart szimulációt.': 'Start the Campus Heart simulation first.',
-        'A Campus Heart kezdőpontja mentve.': 'Campus Heart start position saved.',
-        'Nem sikerült beolvasni a robot helyét a Gazebóból.': 'Could not read the robot position from Gazebo.',
-        '■ Navigáció megállítása': '■ Stop navigation',
-        'A navigáció nem fut.': 'Navigation is not running.',
-        'Nem sikerült megállítani a navigációt.': 'Could not stop the navigation.',
-        'Sétáló ember útvonala (m):': 'Walking person route (m):',
-        'seb. m/s': 'speed m/s',
-        '▷ Sétáló ember': '▷ Walking person',
-        '■ Ember megállítása': '■ Stop person',
-        '✕ Ember eltüntetése': '✕ Remove person',
-        'A sétáló ember nem állt meg. Próbáld újra.': 'The walking person did not stop. Try again.',
-        'Sétáló ember eltüntetése kérve.': 'Removing the walking person.',
-        '… eltüntetés': '… removing',
-        '■ megállt, akadályként ott áll': '■ stopped, standing there as an obstacle',
-        '○ eltüntetve': '○ removed',
-        'Előbb indítsd el az A→B navigációt.': 'Start the A→B navigation first.',
-        'A sétáló ember már fut. Új útvonalhoz előbb állítsd meg.': 'The walking person is already running. Stop it first for a new route.',
-        'Sétáló ember indítva.': 'Walking person started.',
-        '● sétál': '● walking',
-        '! hibával leállt: ': '! stopped with an error: ',
-        'A sétáló ember minden mezőjébe számot írj.': 'Every walker field must be a number.',
-        'A sétálás sebessége 0,1 és 1,5 m/s között lehet.': 'Walking speed must be between 0.1 and 1.5 m/s.',
-        'A két pont legalább 0,5 m-re legyen egymástól.': 'The two walker points must be at least 0.5 m apart.',
-        'A navigáció megállítva: a robot lassít és áll.\n': 'Navigation stopped: the robot slows down and stands.\n',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
-
-# 1.5.7
-TRANSLATIONS.update(
-    {
-        '⌕  Felmérés': '⌕  Survey',
-        '▦ 2D térkép PCD-ből (pgm + yaml)': '▦ 2D map from PCD (pgm + yaml)',
-        'Robotóra': 'Robot clock',
-        '! robotóra eltér': '! robot clock is off',
-        'A robot órája: ': 'Robot clock: ',
-        'Eltérés a Dell órájától: ': 'Difference from the Dell clock: ',
-        'A FAST-LIO és a felvételek időbélyegei így hibásak lesznek; a térképezés nem is indulna.': 'FAST-LIO and recording timestamps would be wrong; mapping would refuse to start.',
-        'Igen: óra szinkronizálása most (a jelszót a megnyíló terminál kéri), utána a LiDAR magától indul.\nNem: LiDAR indítása így is.\nMégse: semmi nem indul.': 'Yes: sync the robot clock now (the terminal asks for the password), then LiDAR starts automatically.\nNo: start LiDAR anyway.\nCancel: nothing starts.',
-        'Robotóra rendben (eltérés: %.1f s).\n': 'Robot clock OK (difference: %.1f s).\n',
-        'LiDAR indítása szinkronizálás után.\n': 'Starting LiDAR after clock sync.\n',
-        'Felmérés fut (kb. 30–60 mp)…': 'Survey running (about 30–60 s)…',
-        'Felmérés (csak olvas, nem indít és nem állít le semmit)': 'Survey (read-only, starts or stops nothing)',
-        'ROS központ': 'ROS master',
-        'Odometria': 'Odometry',
-        'Pontfelhő (3D)': 'Point cloud (3D)',
-        'Sebességparancs (Twist)': 'Velocity command (Twist)',
-        'nem található a ROS-gráfban': 'not found in the ROS graph',
-        'A ROS központ nem érhető el. Előbb indítsd el (②).': 'ROS master is unreachable. Start it first (②).',
-        'Sebességparancs-topic nincs; ez a program nem is küld mozgásparancsot.': 'No velocity command topic; this program never sends motion commands.',
-        'Teljes jelentés: ': 'Full report: ',
-        'A felmérés nem adott eredményt: ': 'The survey returned no result: ',
-        '2D térkép készül; nagy PCD-nél több perc…': 'Building 2D map; several minutes for a large PCD…',
-        '2D térkép kész': '2D map ready',
-        'Térkép-előnézet': 'Map preview',
-        'fekete: akadály • fehér: mért padló • szürke: ismeretlen • (0,0) = a térképezés kezdőpontja': 'black: obstacle • white: measured floor • grey: unknown • (0,0) = mapping start point',
-        'Állj meg a kezdőponton': 'Stand still at the start point',
-        'A robot álljon mozdulatlanul a kezdőponton.\nFAST-LIO indul: %d mp': 'The robot must stand still at the start point.\nFAST-LIO starts in: %d s',
-        'FAST-LIO indul. Maradj mozdulatlanul…': 'FAST-LIO is starting. Stay still…',
-        'FAST-LIO fut. Még néhány másodpercig maradj mozdulatlanul…': 'FAST-LIO is running. Stay still a few more seconds…',
-        'Mehet: a térképezés fut. Lassan, egyenletesen haladj.\n': 'Go: mapping is running. Move slowly and steadily.\n',
-        'Mégse': 'Cancel',
-        'Térképezés megszakítva; semmi nem indult.': 'Mapping cancelled; nothing was started.',
-    }
-)
-REVERSE = {v: k for k, v in TRANSLATIONS.items()}
 
 
 def clock_offset(robot_epoch, before, after):
