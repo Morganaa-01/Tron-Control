@@ -12,6 +12,13 @@ tight  = for corridors and slaloms: the footprint (itself 6-8 cm larger than the
          lower: TRON1 does not move below ~0.3 m/s.
 """
 
+# One entry per mode. Top-level keys are move_base settings (applied by tron_mode.py):
+#   padding             footprint padding of both costmaps (m)
+#   inflation_radius    how far around an obstacle the cost spreads (m)
+#   cost_scaling_factor how fast that cost falls off (bigger = narrower "keep away" zone)
+#   occdist_scale       DWA weight for staying away from obstacles
+#   max_vel_theta       DWA maximum turn rate (rad/s)
+# "guard" holds tron_guard limits (margin, front reach / band, arc look-ahead), see tron_guard.py.
 MODES = {
     'normal': {
         'padding': 0.05,
@@ -30,16 +37,19 @@ MODES = {
         'guard': {'margin': 0.03, 'front_reach': 0.65, 'front_band': 0.03, 'arc_s': 1.1},
     },
 }
+# Display names used by the GUI (Hungarian; the English UI uses its own translation table).
 NAMES = {'normal': 'Normál', 'tight': 'Szűk'}
 
 
 def check(mode):
+    """Return mode unchanged if it is known ("normal" or "tight"), otherwise raise ValueError."""
     if mode not in MODES:
         raise ValueError('unknown navigation mode: %r (normal | tight)' % (mode,))
     return mode
 
 
 def guard_params(mode):
+    """Guard limits for `mode` as a fresh dict (tron_guard sets them as attributes on itself)."""
     return dict(MODES[check(mode)]['guard'])
 
 

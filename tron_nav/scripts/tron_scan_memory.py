@@ -40,12 +40,14 @@ def to_body(mem_xy, pose):
 
 
 def to_odom(pts, pose):
+    """Body-frame points -> odom frame, using the robot pose (x, y, yaw) in odom."""
     x, y, th = pose
     c, s = math.cos(th), math.sin(th)
     return np.c_[x + c * pts[:, 0] - s * pts[:, 1], y + s * pts[:, 0] + c * pts[:, 1]]
 
 
 def inside_footprint(b, footprint):
+    """Mask of body-frame points inside the box |x| < fx, |y| < fy (half sizes, m)."""
     fx, fy = footprint
     return (np.abs(b[:, 0]) < fx) & (np.abs(b[:, 1]) < fy)
 
@@ -67,8 +69,10 @@ def update_memory(
         b = to_body(mem[:, :2], pose)
         in_blind = np.hypot(b[:, 0], b[:, 1]) < blind
         age = now - mem[:, 2]
+        # Apply the three memory rules from the module docstring.
         mem = mem[((age < memory_s) | (in_blind & (age < blind_keep_s))) & ~inside_footprint(b, footprint)]
     if len(scan_pts):
+        # Remember the near live points, stamped with the current time.
         close = scan_pts[np.hypot(scan_pts[:, 0], scan_pts[:, 1]) < near]
         if len(close):
             mem = (
@@ -76,6 +80,7 @@ def update_memory(
                 if len(mem)
                 else np.c_[to_odom(close, pose), np.full(len(close), now)]
             )
+    # Bound the memory size; the newest points are at the end, so the oldest are dropped.
     if len(mem) > cap:
         mem = mem[-cap:]
     return mem if len(mem) else np.zeros((0, 3))
@@ -94,19 +99,22 @@ def merge_ranges(ranges, angle_min, inc, pts):
     out = np.array(ranges, dtype=np.float32)
     if len(pts):
         n = len(out)
+        # Beam index of each point; np.minimum.at handles several points in the same beam.
         idx = np.round((np.arctan2(pts[:, 1], pts[:, 0]) - angle_min) / inc).astype(int) % n
         np.minimum.at(out, idx, np.hypot(pts[:, 0], pts[:, 1]).astype(np.float32))
     return out
 
 
 class ScanMemory:
+    """ROS node: /tron/scan_obs in -> /tron/scan_nav out (live scan + remembered blind-zone points)."""
+
     def __init__(self):
+        """Read parameters, set up TF and the scan subscriber / publisher."""
         self.blind = rospy.get_param('~blind_range', 0.50)
         self.memory_s = rospy.get_param('~memory_s', 10.0)
         self.blind_keep_s = rospy.get_param('~blind_keep_s', 30.0)
-        self.footprint = tuple(
-            rospy.get_param('~footprint', [0.20, 0.15])
-        )  # surely inside the body, half sizes
+        # Surely inside the body, half sizes
+        self.footprint = tuple(rospy.get_param('~footprint', [0.20, 0.15]))
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         self.mem = np.zeros((0, 3))
         self.tf_buf = tf2_ros.Buffer()
@@ -115,6 +123,7 @@ class ScanMemory:
         rospy.Subscriber(rospy.get_param('~in', '/tron/scan_obs'), LaserScan, self.on_scan, queue_size=1)
 
     def pose(self, stamp):
+        """Robot pose (x, y, yaw) in odom at the scan time; falls back to the latest pose; None if TF has none."""
         for st in (stamp, rospy.Time(0)):
             try:
                 t = self.tf_buf.lookup_transform(self.odom_frame, 'body', st, rospy.Duration(0.05))
@@ -129,6 +138,12 @@ class ScanMemory:
         return None
 
     def on_scan(self, m):
+        """For every incoming scan publish one outgoing scan with the same beams.
+
+        Without a pose the scan is passed through unchanged (no memory possible). With a pose the
+        memory is updated and every remembered blind-zone point is written into its beam, if it is
+        closer than what the live beam reports.
+        """
         r = np.asarray(m.ranges, dtype=np.float64)
         a = m.angle_min + m.angle_increment * np.arange(len(r))
         ok = np.isfinite(r)

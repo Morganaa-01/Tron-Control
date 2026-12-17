@@ -41,7 +41,13 @@ from std_msgs.msg import ColorRGBA, Empty, String
 from visualization_msgs.msg import Marker, MarkerArray
 
 
+# ---------------------------------------------------------------------------------------------------
+# Map loading and 2D pose math (pure functions)
+# ---------------------------------------------------------------------------------------------------
 def read_pgm(path):
+    """Read a binary (P5) PGM map image -> float array 0..1 (0 = black, 1 = white).
+    Small hand-written reader so the robot needs no image library.
+    """
     with open(path, 'rb') as f:
         data = f.read()
     tokens, pos = [], 0
@@ -65,6 +71,7 @@ def read_pgm(path):
 
 
 def wrap(a):
+    """Wrap an angle to [-pi, pi]."""
     return math.atan2(math.sin(a), math.cos(a))
 
 
@@ -75,6 +82,7 @@ def compose(a, b):
 
 
 def inverse(a):
+    """Inverse of a 2D pose: inverse(a) (+) a = identity."""
     c, s = math.cos(a[2]), math.sin(a[2])
     return (-c * a[0] - s * a[1], s * a[0] - c * a[1], -a[2])
 
@@ -83,6 +91,7 @@ def distance_to_occupied(occ, res, max_m=0.6):
     """Metres from every cell to the nearest occupied cell (capped at max_m)."""
     if distance_transform_edt is not None:
         return distance_transform_edt(~occ) * res
+    # Fallback without scipy: shift the occupancy grid by every offset within max_m.
     r = int(math.ceil(max_m / res))
     h, w = occ.shape
     pad = np.pad(occ, r)
@@ -97,7 +106,12 @@ def distance_to_occupied(occ, res, max_m=0.6):
 
 
 class LikelihoodMap:
+    """The map as a "likelihood field": every cell holds how close it is to a wall (1 on a wall,
+    falling off with a Gaussian of width sigma). A pose is good if the scan points land on high values.
+    """
+
     def __init__(self, yaml_path, sigma):
+        """Load map_server yaml + pgm, mark occupied / free cells and build the field."""
         with open(yaml_path) as f:
             meta = yaml.safe_load(f)
         img_path = meta['image']
@@ -105,6 +119,7 @@ class LikelihoodMap:
             img_path = os.path.join(os.path.dirname(yaml_path), img_path)
         img = read_pgm(img_path)
         occ_p = img if meta.get('negate', 0) else 1.0 - img
+        # Image row 0 is the top (max y); flip so array row 0 = map min y.
         self.occ = np.flipud(occ_p > meta.get('occupied_thresh', 0.65))  # row 0 = min y
         self.free = np.flipud(occ_p < meta.get('free_thresh', 0.196))
         self.res = float(meta['resolution'])
@@ -116,6 +131,7 @@ class LikelihoodMap:
     def score(self, pts, poses):
         """pts: Nx2 endpoints in body frame. poses: Kx3. Returns K mean scores."""
         out = np.empty(len(poses), dtype=np.float64)
+        # Process poses in blocks of 4096 to bound memory (poses x points matrix).
         for i0 in range(0, len(poses), 4096):
             P = poses[i0 : i0 + 4096]
             c, s = np.cos(P[:, 2])[:, None], np.sin(P[:, 2])[:, None]
@@ -126,10 +142,14 @@ class LikelihoodMap:
             ok = (ix >= 0) & (ix < self.w) & (iy >= 0) & (iy < self.h)
             v = np.zeros(ix.shape, dtype=np.float32)
             v[ok] = self.field[iy[ok], ix[ok]]
+            # Points outside the map count as 0. Score = mean field value (0..1).
             out[i0 : i0 + 4096] = v.mean(axis=1)
         return out
 
     def search(self, pts, center, xy_half, xy_step, yaw_half, yaw_step):
+        """Brute-force grid search around `center`: +-xy_half in x and y, +-yaw_half in yaw.
+        Returns (best pose, its score). Small windows are fast (tracking); large ones for start-up.
+        """
         d = np.arange(-xy_half, xy_half + 1e-9, xy_step)
         a = np.arange(-yaw_half, yaw_half + 1e-9, yaw_step)
         X, Y, A = np.meshgrid(center[0] + d, center[1] + d, center[2] + a, indexing='ij')
@@ -139,15 +159,20 @@ class LikelihoodMap:
         return tuple(poses[k]), float(sc[k])
 
     def free_cells(self, step_m):
+        """Centres of free map cells on a step_m grid (candidate positions for the global search)."""
         k = max(1, int(round(step_m / self.res)))
         iy, ix = np.nonzero(self.free[::k, ::k])
         return np.c_[self.ox + (ix * k + 0.5) * self.res, self.oy + (iy * k + 0.5) * self.res]
 
 
 def angle_diff(a, b):
+    """Absolute angle difference, wrapped (0..pi)."""
     return abs(wrap(a - b))
 
 
+# ---------------------------------------------------------------------------------------------------
+# Decisions (pure functions, unit-tested without ROS)
+# ---------------------------------------------------------------------------------------------------
 def decide_global(
     places, current, localized, min_score, track_score, margin, near_xy=0.5, near_yaw=math.radians(20)
 ):
@@ -189,6 +214,7 @@ def decide_global(
     cand_text = '; '.join(
         'x %.1f y %.1f %.0f deg (%.2f)' % (q[0], q[1], math.degrees(q[2]), c) for c, q in places
     )
+    # No good current pose. Best place too weak -> fail (or keep a weak current pose).
     if bsc < min_score:
         if localized and current is not None:
             return (
@@ -198,6 +224,7 @@ def decide_global(
                 'KEPT: global search failed (best %.2f), current pose kept' % bsc,
             )
         return 'failed', bsc, None, 'global search failed (score %.2f)' % bsc
+    # Two places almost equally good -> do not guess.
     if len(places) > 1 and places[1][0] > bsc - margin:
         if localized and current is not None:
             return (
@@ -251,8 +278,19 @@ def init_window(cov_xx, cov_yawyaw):
     return 0.7, math.radians(25)
 
 
+# ---------------------------------------------------------------------------------------------------
+# ROS node
+# ---------------------------------------------------------------------------------------------------
 class Localizer:
+    """ROS node: keeps the map -> odom transform so that map -> body is the robot's true map pose.
+
+    State: map_T_odom (the correction), localized (bool), score (last match quality).
+    Inputs:  /tron/odom (from tron_scan_odom), /tron/scan, /initialpose, /tron/global_localize.
+    Outputs: TF map->odom, /tron/loc_status (latched JSON), /tron/pose, /tron/loc_marker (RViz).
+    """
+
     def __init__(self):
+        """Read parameters and the map, set up subscribers, publishers and timers."""
         self.map_frame = rospy.get_param('~map_frame', 'map')
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         # Replay of the 14 Dec lab drive: correct pose scores 0.6-0.8, wrong candidates <= 0.50
@@ -260,9 +298,8 @@ class Localizer:
         self.track_score = rospy.get_param('~track_score', 0.50)  # accept a tracking correction
         self.lost_score = rospy.get_param('~lost_score', 0.25)  # below this for long -> lost
         self.max_beams = int(rospy.get_param('~max_beams', 360))
-        self.ambiguity_margin = rospy.get_param(
-            '~ambiguity_margin', 0.05
-        )  # global: runner-up this close -> ask
+        # Global: runner-up this close -> ask
+        self.ambiguity_margin = rospy.get_param('~ambiguity_margin', 0.05)
         # Largest per-update correction accepted while tracking. Must exceed what the +-0.15 m search can
         # find, otherwise drift above the limit is never corrected (was a fixed 0.12 m before 1.6.1).
         self.max_jump = rospy.get_param('~max_jump', 0.20)
@@ -300,11 +337,15 @@ class Localizer:
 
     # ---- inputs
     def on_odom(self, m):
+        """Keep the last 200 odometry poses (t, x, y, yaw) to look up the pose at a scan's time."""
         q = m.pose.pose.orientation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
         self.odoms.append((m.header.stamp.to_sec(), m.pose.pose.position.x, m.pose.pose.position.y, yaw))
 
     def on_init(self, m):
+        """/initialpose (RViz 2D Pose Estimate or the GUI "Kezdopont" button): start collecting scans
+        for an initial search around this guess. The window size comes from the covariance.
+        """
         q = m.pose.pose.orientation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
         xy, ya = init_window(m.pose.covariance[0], m.pose.covariance[35])
@@ -320,10 +361,12 @@ class Localizer:
         )
 
     def on_global(self, _):
+        """/tron/global_localize (GUI button 4): collect scans for a whole-map search."""
         self.pending_global = True
         self.gather = []
 
     def odom_at(self, t):
+        """Odometry pose closest in time to t (within 0.15 s), else None."""
         if not self.odoms:
             return None
         best = min(self.odoms, key=lambda o: abs(o[0] - t))
@@ -332,6 +375,10 @@ class Localizer:
         return best[1:]
 
     def on_scan(self, m):
+        """Every scan: either collect it for a pending init / global search, or (twice a second) track.
+
+        Scans are thinned to max_beams to keep the search time bounded.
+        """
         r = np.asarray(m.ranges, dtype=np.float64)
         a = m.angle_min + m.angle_increment * np.arange(len(r))
         ok = np.isfinite(r) & (r < 8.0)
@@ -345,6 +392,7 @@ class Localizer:
         ob = self.odom_at(m.header.stamp.to_sec())
         if ob is None:
             return
+        # Start-up search pending: collect init_scans / global_scans scans, merge them, then search.
         if self.pending_global or self.pending_init is not None:
             self.gather.append((pts, ob))
             need = self.global_scans if self.pending_global else self.init_scans
@@ -359,16 +407,21 @@ class Localizer:
             else:
                 guess, self.pending_init = self.pending_init, None
                 self.init_localize(merged, ob, guess)
+        # Normal operation: drift correction every 0.5 s.
         elif self.localized and m.header.stamp.to_sec() - self.last_track > 0.5:
             self.last_track = m.header.stamp.to_sec()
             self.track(pts, ob)
 
     # ---- matching
     def refine(self, pts, pose):
+        """Very fine search (+-6 cm, +-1.5 deg) around a pose: the final polish of every match."""
         pose, sc = self.map.search(pts, pose, 0.06, 0.02, math.radians(1.5), math.radians(0.5))
         return pose, sc
 
     def accept(self, pose_map_body, odom_body, sc, why):
+        """Accept pose_map_body as the truth for this scan: map_T_odom = pose (+) inverse(odom pose).
+        From now on map->body = map_T_odom (+) odom, until the next correction.
+        """
         with self.lock:
             self.map_T_odom = compose(pose_map_body, inverse(odom_body))
             self.localized = True
@@ -377,8 +430,10 @@ class Localizer:
         self.publish_status(why, pose_map_body)
 
     def init_localize(self, pts, ob, guess):
+        """Search around the operator's guess; accept only if the match is good enough (min_score)."""
         t0 = time.time()
         x, y, yaw, xy, ya = guess
+        # Coarse search in the window (finer xy step for a narrow window), then refine.
         pose, sc = self.map.search(pts, (x, y, yaw), xy, 0.05 if xy > 0.35 else 0.025, ya, math.radians(1.5))
         pose, sc = self.refine(pts, pose)
         rospy.loginfo(
@@ -403,9 +458,13 @@ class Localizer:
             )
 
     def global_localize(self, pts, ob):
+        """Whole-map search: try every free cell at every 2 deg of heading, refine the best distinct
+        places, then let decide_global() choose (accept / keep current / ambiguous / failed).
+        """
         t0 = time.time()
         cells = self.map.free_cells(0.1)
         cands = []
+        # Coarse pass on ~250 points: best cell for every heading.
         yaws = np.arange(-math.pi, math.pi, math.radians(2))
         sub = pts[:: max(1, len(pts) // 250)]
         for y0 in yaws:
@@ -455,6 +514,10 @@ class Localizer:
             self.publish_status(text)
 
     def track(self, pts, ob):
+        """Small search around the odometry prediction. Accept the correction only if the match is good
+        AND the jump is small; otherwise keep odometry. Score below lost_score for 5 s -> not localized
+        (the bridge then blocks motion).
+        """
         with self.lock:
             pred = compose(self.map_T_odom, ob)
         pose, sc = self.map.search(pts, pred, 0.15, 0.025, math.radians(4), math.radians(0.5))
@@ -476,6 +539,9 @@ class Localizer:
 
     # ---- outputs
     def publish_tf(self, _):
+        """Publish map->odom at 20 Hz. Stamped 0.2 s in the future so the costmaps never wait for it
+        (common practice for map->odom publishers such as AMCL).
+        """
         with self.lock:
             x, y, yaw = self.map_T_odom
         ts = TransformStamped()
@@ -489,6 +555,7 @@ class Localizer:
         self.tfb.sendTransform(ts)
 
     def publish_marker(self, _):
+        """RViz arrow + text on the robot: green "OK score" when localized, red "LOST" otherwise."""
         if not self.odoms:
             return
         with self.lock:
@@ -514,6 +581,9 @@ class Localizer:
         self.pub_marker.publish(arr)
 
     def publish_status(self, text, pose=None):
+        """Publish /tron/loc_status (JSON: localized, score, msg, pose) and, if a pose is given, /tron/pose.
+        TRON Control shows msg; the bridge reads `localized`.
+        """
         d = {'localized': self.localized, 'score': round(self.score, 3), 'msg': text}
         if pose is not None:
             d['pose'] = [round(pose[0], 3), round(pose[1], 3), round(math.degrees(pose[2]), 1)]

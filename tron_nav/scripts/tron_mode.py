@@ -15,6 +15,7 @@ import rospy
 from dynamic_reconfigure.client import Client
 from std_msgs.msg import String
 
+# nav_modes.py lives next to this script; rosrun does not put this folder on the import path.
 import os as _os
 import sys as _sys
 
@@ -23,7 +24,14 @@ import nav_modes  # noqa: E402
 
 
 class ModeSwitch:
+    """Applies a navigation mode to move_base and reports the result on /tron/nav_mode_state."""
+
     def __init__(self):
+        """Publish the state topic, listen for mode requests, and apply the start mode in the background.
+
+        The start mode waits up to 120 s because move_base may still be starting; later switches
+        from the GUI wait only 8 s per dynamic_reconfigure server.
+        """
         self.lock = threading.Lock()
         self.pub = rospy.Publisher('/tron/nav_mode_state', String, queue_size=2, latch=True)
         self.mode = None
@@ -32,6 +40,11 @@ class ModeSwitch:
         threading.Thread(target=self.apply, args=(start, 120.0), daemon=True).start()
 
     def apply(self, mode, wait=8.0):
+        """Switch move_base to `mode` and publish the result (ok / failed with the reason).
+
+        The lock keeps two quick switches from interleaving their reconfigure calls. On any failure
+        the previously active mode is reported, so the GUI never shows a mode that is not in effect.
+        """
         with self.lock:
             try:
                 nav_modes.check(mode)

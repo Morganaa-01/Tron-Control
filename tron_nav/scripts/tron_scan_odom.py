@@ -34,6 +34,7 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import LaserScan, PointCloud2, PointField
 from std_msgs.msg import Header
 
+# Fixed 180-degree roll: upside-down sensor frame <-> z-up robot frame (same as LimX).
 F = np.diag([1.0, -1.0, -1.0])
 
 # livox_ros_driver2/CustomPoint: uint32 offset_time, float32 x y z, uint8 reflectivity tag line (19 bytes)
@@ -49,6 +50,7 @@ def parse_livox_custom(buf):
     frame_id), uint64 timebase, uint32 point_num, uint8 lidar_id, uint8[3] rsvd,
     CustomPoint[] points."""
     _seq, secs, nsecs, flen = struct.unpack_from('<IIII', buf, 0)
+    # Skip header (16 bytes + frame_id text), timebase, point_num, lidar_id and rsvd[3].
     off = 16 + flen + 8 + 4 + 1 + 3
     n = struct.unpack_from('<I', buf, off)[0]
     pts = np.frombuffer(buf, dtype=LIVOX_POINT, count=n, offset=off + 4)
@@ -56,6 +58,7 @@ def parse_livox_custom(buf):
 
 
 def quat_to_rot(x, y, z, w):
+    """Unit quaternion (x, y, z, w) -> 3x3 rotation matrix."""
     return np.array(
         [
             [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
@@ -66,6 +69,7 @@ def quat_to_rot(x, y, z, w):
 
 
 def rot_z(a):
+    """3x3 rotation about z by angle a (radians)."""
     c, s = math.cos(a), math.sin(a)
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
@@ -76,10 +80,12 @@ def fit_floor(pts, prev, min_pts=150):
     Returns (a, b, c, ok). Falls back to the previous plane if the fit is
     implausible (tilt over ~6 deg or height outside the expected band)."""
     r = np.hypot(pts[:, 0], pts[:, 1])
+    # Floor candidates: 0.6-5 m away (outside the robot's own legs) and near the previous floor height.
     cand = pts[(r > 0.6) & (r < 5.0) & (pts[:, 2] > prev[2] - 0.35) & (pts[:, 2] < prev[2] + 0.35)]
     if len(cand) < min_pts:
         return prev[0], prev[1], prev[2], False
     a, b, c = prev
+    # Two passes: a loose fit, then a tight one on the inliers of the first (rejects box tops etc.).
     for tol in (0.15, 0.06):
         res = cand[:, 2] - (a * cand[:, 0] + b * cand[:, 1] + c)
         inl = cand[np.abs(res) < tol]
@@ -87,6 +93,7 @@ def fit_floor(pts, prev, min_pts=150):
             return prev[0], prev[1], prev[2], False
         A = np.c_[inl[:, 0], inl[:, 1], np.ones(len(inl))]
         a, b, c = np.linalg.lstsq(A, inl[:, 2], rcond=None)[0]
+    # Plausibility: slope < ~6 deg, sensor 0.3-1.6 m above the floor.
     if abs(a) > 0.1 or abs(b) > 0.1 or not (-1.6 < c < -0.3):
         return prev[0], prev[1], prev[2], False
     return a, b, c, True
@@ -103,7 +110,15 @@ def beam_ranges(obs, ro, n_beams):
 
 
 class ScanOdom:
+    """ROS node: FAST-LIO odometry + raw Livox points -> 2D odometry/TF and levelled obstacle scans.
+
+    Publishes: TF odom->body, /tron/odom, /tron/scan (localizer), /tron/scan_obs (obstacles),
+    /tron/obstacles (RViz, only when someone listens), /tron/floor_height (diagnostics:
+    z = sensor height above floor, orientation.w = 1 if the floor fit of this scan was good).
+    """
+
     def __init__(self):
+        """Read parameters, create publishers, subscribe to /Odometry and /livox/lidar."""
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         self.base_frame = rospy.get_param('~base_frame', 'body')
         self.min_h = rospy.get_param('~min_h', 0.12)  # m above floor (localization scan)
@@ -138,12 +153,19 @@ class ScanOdom:
         )
 
     def on_odom(self, m):
+        """FAST-LIO pose -> flattened 2D pose (x, y, yaw) for TF and /tron/odom.
+
+        Roll and pitch are not thrown away: they are stored in self.tilt and used by on_lidar to
+        level each scan. Velocity is estimated from successive poses (see the comment below).
+        """
         q = m.pose.pose.orientation
         p = m.pose.pose.position
+        # Convert the z-down FAST-LIO pose into the z-up odom frame.
         R = F @ quat_to_rot(q.x, q.y, q.z, q.w) @ F
         t = F @ np.array([p.x, p.y, p.z])
         yaw = math.atan2(R[1, 0], R[0, 0])
         with self.lock:
+            # tilt = roll/pitch part only (yaw removed): rotates sensor points into the level body frame.
             self.tilt = rot_z(-yaw) @ R
         stamp = m.header.stamp
         ts = TransformStamped()
@@ -178,8 +200,15 @@ class ScanOdom:
         self.pub_odom.publish(o)
 
     def on_lidar(self, msg):
+        """One LiDAR frame -> two levelled LaserScans (+ optional obstacle cloud and floor height).
+
+        Steps: drop points at the sensor itself, rotate into the levelled body frame (flip F + tilt),
+        fit the floor plane, take each point's height above that floor, keep points in the height
+        and range band, and squeeze them into 720 beams (nearest point per beam).
+        """
         secs, nsecs, raw = parse_livox_custom(msg._buff)
         stamp = rospy.Time(secs, nsecs)
+        # Drop points closer than 0.1 m (invalid / zero returns).
         raw = raw[np.einsum('ij,ij->i', raw, raw) > 0.01]
         if len(raw) == 0:
             return
@@ -188,6 +217,7 @@ class ScanOdom:
         pts = raw @ M.T
         a, b, c, ok = fit_floor(pts, self.plane)
         self.plane = (a, b, c)
+        # Height of every point above the fitted floor; r = horizontal distance.
         h = pts[:, 2] - (a * pts[:, 0] + b * pts[:, 1] + c)
         r = np.hypot(pts[:, 0], pts[:, 1])
         inside = (h < self.max_h) & (r > self.range_min) & (r < self.range_max)
@@ -195,6 +225,7 @@ class ScanOdom:
         obs = pts[sel]
         scan = self.make_scan(stamp, obs, r[sel])
         self.pub_scan.publish(scan)
+        # Obstacle scan: same band but from obs_min_h (0.06 m) up, for the guard and costmaps.
         low = inside & (h > self.obs_min_h)
         self.pub_scan_obs.publish(self.make_scan(stamp, pts[low], r[low]))
         fl = Odometry()
@@ -214,6 +245,7 @@ class ScanOdom:
             self.pub_obs.publish(pc)
 
     def make_scan(self, stamp, obs, ro):
+        """Build a 360-degree LaserScan in the body frame from obstacle points and their ranges."""
         scan = LaserScan()
         scan.header.stamp = stamp
         scan.header.frame_id = self.base_frame

@@ -34,7 +34,14 @@ from tron_localizer import read_pgm, compose, inverse  # same package
 
 
 class Sim:
+    """The simulated robot and world. Two timers drive it:
+      * step() every 20 ms: move the robot, detect collisions, publish odometry / TF / truth,
+      * scan() every 100 ms: ray-cast the LiDAR scan.
+    The world is the map's occupied cells plus square boxes (grid = walls + boxes).
+    """
+
     def __init__(self):
+        """Load the map, read the robot model parameters, set up topics and the two timers."""
         yaml_path = rospy.get_param('~map_yaml')
         meta = yaml.safe_load(open(yaml_path))
         img_path = (
@@ -60,9 +67,8 @@ class Sim:
         self.max_z = rospy.get_param('~max_z', 0.5)
         self.tau = rospy.get_param('~tau', 0.3)
         self.beams = int(rospy.get_param('~beams', 720))
-        self.range_min = rospy.get_param(
-            '~range_min', 0.45
-        )  # like the real LiDAR: nothing closer is reported
+        # Like the real LiDAR: nothing closer is reported
+        self.range_min = rospy.get_param('~range_min', 0.45)
         self.noise = rospy.get_param('~noise', 0.01)
         self.footprint = (0.32, 0.28)  # collision box = the planning footprint (stricter than the body)
         self.body = tuple(rospy.get_param('~body', [0.25, 0.22]))  # real body half sizes for MINCLEAR
@@ -90,6 +96,7 @@ class Sim:
 
     # ---- world
     def rebuild(self):
+        """Recompute the collision / ray-cast grid: map walls plus every box drawn in as occupied cells."""
         g = self.walls.copy()
         for bx, by, size in self.boxes:
             x0, x1 = int((bx - size / 2 - self.ox) / self.res), int((bx + size / 2 - self.ox) / self.res)
@@ -98,6 +105,7 @@ class Sim:
         self.grid = g
 
     def on_click(self, m):
+        """RViz "Publish Point": drop a 0.4 m box at the clicked spot (manual obstacle tests)."""
         with self.lock:
             self.boxes.append((m.point.x, m.point.y, 0.4))
             self.rebuild()
@@ -106,6 +114,7 @@ class Sim:
         self.publish_boxes()
 
     def on_add_box(self, m):
+        """/tron_sim/add_box from test scripts: box at (x, y), size = point.z (default 0.4 m)."""
         size = m.point.z if m.point.z > 0 else 0.4
         with self.lock:
             self.boxes.append((m.point.x, m.point.y, size))
@@ -131,12 +140,14 @@ class Sim:
         return float(max(0.0, d.min()))
 
     def on_clear(self, _):
+        """/tron_sim/clear_boxes: remove all boxes."""
         with self.lock:
             self.boxes = []
             self.rebuild()
         self.publish_boxes()
 
     def publish_boxes(self):
+        """Show the boxes in RViz as orange cubes (DELETEALL first so removed boxes disappear)."""
         arr = MarkerArray()
         d = Marker()
         d.action = Marker.DELETEALL
@@ -155,10 +166,14 @@ class Sim:
 
     # ---- robot
     def on_cmd(self, m):
+        """Store the newest /cmd_vel and its time (for the watchdog in shaped())."""
         self.cmd = (m.linear.x, m.angular.z)
         self.cmd_time = rospy.get_time()
 
     def shaped(self):
+        """The command as the real robot would execute it, after the bridge: watchdog, dead band,
+        start threshold (min_x) and clamps.
+        """
         x, z = self.cmd
         if rospy.get_time() - self.cmd_time > 0.3:  # bridge watchdog
             return 0.0, 0.0
@@ -167,6 +182,7 @@ class Sim:
         return x, z  # 1.6.3: backwards too (only tron_guard backs out; the planner has min_vel_x 0)
 
     def colliding(self, pose):
+        """Does the planning footprint at `pose` overlap any wall/box cell? (9x7 sample points)"""
         fx, fy = self.footprint
         xs, ys = np.meshgrid(np.linspace(-fx, fx, 9), np.linspace(-fy, fy, 7))
         c, s = math.cos(pose[2]), math.sin(pose[2])
@@ -178,6 +194,10 @@ class Sim:
         return bool(self.grid[iy[ok], ix[ok]].any())
 
     def step(self, ev):
+        """20 ms physics step: first-order lag towards the shaped command (inertia, time constant tau),
+        unicycle motion, stop on collision, then publish clearance events, odom->body TF, /tron/odom
+        and (every 5th step) the ground truth pose.
+        """
         dt = 0.02
         tx, tz = self.shaped()
         a = dt / (self.tau + dt)
@@ -233,6 +253,9 @@ class Sim:
             self.pub_truth.publish(p)
 
     def scan(self, ev):
+        """Ray-cast 720 beams from the true pose through the grid (half-cell steps, up to 8 m), add noise,
+        hide everything closer than range_min (like the real LiDAR), publish /tron/scan and /tron/scan_obs.
+        """
         x, y, th = self.truth
         ang = -math.pi + 2 * math.pi / self.beams * np.arange(self.beams)
         steps = np.arange(0.05, 8.0, self.res / 2)
@@ -247,9 +270,8 @@ class Sim:
         first = np.where(hit.any(axis=1), hit.argmax(axis=1), -1)
         r = np.where(first >= 0, steps[np.maximum(first, 0)], np.inf)
         r = r + np.random.normal(0, self.noise, r.shape) * np.isfinite(r)
-        r[r < self.range_min] = (
-            np.inf
-        )  # blind zone: a close obstacle is NOT seen (and does not hide what is behind)
+        # Blind zone: a close obstacle is NOT seen (and does not hide what is behind)
+        r[r < self.range_min] = np.inf
         s = LaserScan()
         s.header.stamp = rospy.Time.now()
         s.header.frame_id = 'body'

@@ -40,6 +40,7 @@ from nav_msgs.msg import Path
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 
+# nav_modes.py lives next to this script; rosrun does not put this folder on the import path.
 import os as _os
 import sys as _sys
 
@@ -47,6 +48,9 @@ _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import nav_modes  # noqa: E402
 
 
+# ---------------------------------------------------------------------------------------------------
+# Geometry helpers (pure functions, also used by the unit tests)
+# ---------------------------------------------------------------------------------------------------
 def in_rect(pts, rect):
     """Points inside the box [-back, front] x [-half_w, half_w] (body frame)."""
     front, back, half_w = rect
@@ -57,14 +61,18 @@ def arc_hits(pts, vx, wz, seconds, rect, dt=0.1):
     """Would the box, driven at (vx, wz) for `seconds`, touch any point (body frame, Nx2)?"""
     if pts is None or not len(pts):
         return False
+    # Step along the arc every dt seconds. At each step, move the obstacle points into the frame of
+    # the robot's future pose and check them against the box. (Constant-speed circular arc model.)
     for t in np.arange(0.0, seconds + 1e-9, dt):
         th = wz * t
         if abs(wz) > 1e-6:
+            # Position on a circle of radius vx/wz after turning by th.
             x, y = vx / wz * math.sin(th), vx / wz * (1 - math.cos(th))
         else:
             x, y = vx * t, 0.0
         c, s = math.cos(th), math.sin(th)
         dx, dy = pts[:, 0] - x, pts[:, 1] - y
+        # Rotate by -th: world (body-at-start) -> future body frame.
         if in_rect(np.c_[c * dx + s * dy, -s * dx + c * dy], rect).any():
             return True
     return False
@@ -78,7 +86,18 @@ def front_band_hits(pts, front, reach, half_w):
 
 
 class Guard:
+    """The guard node. Inputs, outputs and its 20 Hz decision loop (tick).
+
+    Inputs:  /cmd_vel_nav (planner command), /tron/scan_obs (low obstacle scan, body frame),
+             /move_base/GlobalPlanner/plan (for turn assist), /tron/nav_mode, TF odom->body.
+    Outputs: /cmd_vel (to the bridge), /tron/guard (latched text events for the GUI:
+             "clear", "STOP: ...", "TURN in place ...", "BACK OUT ...", "mode ...").
+    Geometry is in the body frame: x forward, y left, metres.
+    """
+
     def __init__(self):
+        """Read the parameters (defaults = Normal mode), set up subscribers/publishers and the 20 Hz timer."""
+        # Footprint (m from the body centre). Same numbers as the move_base footprint.
         self.front = rospy.get_param('~front', 0.32)  # footprint front from body (m)
         self.half_w = rospy.get_param('~half_width', 0.28)  # footprint half width (m)
         self.back = rospy.get_param('~back', 0.32)  # footprint back from body (m)
@@ -90,14 +109,14 @@ class Guard:
         self.turn_s = rospy.get_param('~turn_s', 1.0)
         self.front_reach = rospy.get_param('~front_reach', 0.80)
         self.front_band = rospy.get_param('~front_band', 0.04)
-        self.min_moving_x = rospy.get_param(
-            '~min_moving_x', 0.3
-        )  # the bridge raises smaller commands to this
+        # The bridge raises smaller commands to this
+        self.min_moving_x = rospy.get_param('~min_moving_x', 0.3)
         self.blind = rospy.get_param('~blind_range', 0.50)  # LiDAR range_min + a little
         self.memory_s = rospy.get_param('~memory_s', 10.0)
         self.clear_s = rospy.get_param('~clear_s', 1.0)
         self.blind_keep_s = rospy.get_param('~blind_keep_s', 30.0)
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
+        # Internal state.
         self.mem = np.zeros((0, 3))  # remembered obstacle points: x, y (odom), time
         self.last_obstacle = -1e9
         self.scan_xy = None
@@ -112,7 +131,8 @@ class Guard:
         self.tf_buf = tf2_ros.Buffer()
         tf2_ros.TransformListener(self.tf_buf)
         self.plan_frame = rospy.get_param('~plan_frame', 'map')
-        self.mode = 'normal'
+        self.mode = 'normal'  # current navigation mode (set by on_mode)
+        # Back-out (1.6.3): reverse a little when fully stuck, see backout_step().
         self.backout_enabled = rospy.get_param('~backout', True)
         self.backout_wait = rospy.get_param('~backout_wait', 3.0)
         self.backout_dist = rospy.get_param('~backout_dist', 0.25)
@@ -121,6 +141,7 @@ class Guard:
         self.backouts = 0
         self.backout_until = 0.0
         self.stuck_since = None
+        # ROS wiring.
         rospy.Subscriber('/tron/nav_mode', String, self.on_mode, queue_size=2)
         rospy.Subscriber('/move_base/GlobalPlanner/plan', Path, self.on_plan, queue_size=1)
         self.pub = rospy.Publisher('/cmd_vel', Twist, queue_size=1)
@@ -132,6 +153,11 @@ class Guard:
         rospy.Timer(rospy.Duration(0.05), self.tick)
 
     def on_mode(self, m):
+        """/tron/nav_mode changed (GUI Normal / Tight switch): apply that mode's guard limits at once.
+
+        The limits themselves live in nav_modes.py, shared with tron_mode.py, so the guard and the
+        planner always use the same numbers. Unknown mode names are ignored (old limits stay).
+        """
         mode = m.data.strip()
         try:
             params = nav_modes.guard_params(mode)
@@ -146,6 +172,9 @@ class Guard:
         )
 
     def on_scan(self, m):
+        """New obstacle scan: convert ranges to body-frame (x, y) points and update the blind-zone memory.
+        Invalid (inf/NaN) ranges are dropped.
+        """
         r = np.asarray(m.ranges, dtype=np.float64)
         a = m.angle_min + m.angle_increment * np.arange(len(r))
         ok = np.isfinite(r)
@@ -154,6 +183,9 @@ class Guard:
         self.remember(m.header.stamp)
 
     def body_in_odom(self, stamp=rospy.Time(0)):
+        """Robot pose (x, y, yaw) in the odom frame at `stamp`, or None if TF has no answer yet.
+        Used to store obstacle points in a fixed frame so they stay put while the robot moves.
+        """
         try:
             t = self.tf_buf.lookup_transform(self.odom_frame, 'body', stamp, rospy.Duration(0.05))
         except (tf2_ros.LookupException, tf2_ros.ExtrapolationException, tf2_ros.ConnectivityException):
@@ -180,10 +212,14 @@ class Guard:
             age = now - keep[:, 2]
             bx, by = c * dx + s_ * dy, -s_ * dx + c * dy
             inside_body = (np.abs(bx) < 0.20) & (np.abs(by) < 0.15)  # the robot stands there: gone
+            # Keep a point if it is young, or if it is in the blind zone and not too old; drop it if the
+            # robot is now standing on it (then it was not a real obstacle, or it has moved away).
             keep = keep[((age < self.memory_s) | (in_blind & (age < self.blind_keep_s))) & ~inside_body]
         elif len(keep):
+            # No pose from TF: only age-out, cannot tell which points are in the blind zone.
             keep = keep[now - keep[:, 2] < self.blind_keep_s]
         if pose is not None:
+            # Add the near live points (body -> odom) with the current time.
             near = self.scan_xy[np.hypot(self.scan_xy[:, 0], self.scan_xy[:, 1]) < 1.2]
             if len(near):
                 x, y, th = pose
@@ -191,6 +227,7 @@ class Guard:
                 ox = x + c * near[:, 0] - s_ * near[:, 1]
                 oy = y + s_ * near[:, 0] + c * near[:, 1]
                 keep = np.vstack([keep, np.c_[ox, oy, np.full(len(ox), now)]])
+        # Bound the memory size (oldest points are dropped first).
         if len(keep) > 4000:
             keep = keep[-4000:]
         self.mem = keep
@@ -210,6 +247,7 @@ class Guard:
         return np.c_[bx[sel], by[sel]]
 
     def on_plan(self, m):
+        """Store the newest global path (map frame) for the turn assist."""
         self.plan = np.array([(p.pose.position.x, p.pose.position.y) for p in m.poses]) if m.poses else None
         self.plan_time = rospy.get_time()
 
@@ -225,6 +263,7 @@ class Guard:
         q = t.transform.rotation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
         d = np.hypot(self.plan[:, 0] - x, self.plan[:, 1] - y)
+        # Closest path point to the robot, then the first point at least 0.7 m away from it.
         k = int(np.argmin(d))
         ahead = np.nonzero(d[k:] > 0.7)[0]
         if not len(ahead):
@@ -235,20 +274,28 @@ class Guard:
         )
 
     def on_cmd(self, m):
+        """Store the newest planner command; tick() treats it as stale after 0.5 s."""
         self.cmd = m
         self.cmd_time = rospy.get_time()
 
     def points(self):
+        """All obstacle points to check, body frame: remembered blind-zone points + the live scan."""
         pts = self.blind_points()
         if self.scan_xy is not None and len(self.scan_xy):
             pts = np.vstack([pts, self.scan_xy])
         return pts
 
     def rect(self):
+        """Footprint box enlarged by the current margin: (front, back, half width) in metres."""
         m = self.margin
         return (self.front + m, self.back + m, self.half_w + m)
 
     def obstacle_ahead(self, vx, wz):
+        """Should forward motion be cut? True if the footprint driven along the commanded arc would touch
+        something, or something is in the front band. Speed is raised to min_moving_x for the check
+        because the bridge raises small speeds to the robot's real minimum anyway.
+        No scan yet -> False here; tick() already blocks everything while the scan is stale.
+        """
         if self.scan_xy is None:
             return False
         pts = self.points()
@@ -303,9 +350,20 @@ class Guard:
         return out, why
 
     def tick(self, _):
+        """20 Hz decision: turn the planner's command into a safe /cmd_vel.
+
+        Steps:
+          1. no fresh planner command -> zero; no fresh scan -> zero with a reason,
+          2. turn assist: if the path starts far behind the robot, replace the command by a turn in place,
+          3. obstacle along the arc / in the front band -> forward speed 0 (and stay 0 for clear_s),
+          4. turning in place would hit something -> turn rate 0,
+          5. back-out state machine (only with a fresh scan),
+          6. publish a GUI event when the blocked state changes, and publish the command.
+        """
         now = rospy.get_time()
         out = Twist()
         why = ''
+        # 1. Fresh inputs?
         if now - self.cmd_time > 0.5 and now >= self.backout_until:
             pass  # no planner command: zero (the bridge also has a watchdog)
         elif now - self.scan_time > 0.5:
@@ -313,6 +371,8 @@ class Guard:
         else:
             out.angular.z = self.cmd.angular.z
             out.linear.x = self.cmd.linear.x
+            # 2. Turn assist: start turning when the path is > 60 deg off; keep turning until < 25 deg
+            #    (hysteresis, so it does not flip between turning and driving).
             err = self.heading_error()
             if err is not None and (
                 abs(err) > math.radians(60) or (self.turning and abs(err) > math.radians(25))
@@ -323,16 +383,21 @@ class Guard:
                 out.linear.x, out.angular.z = 0.0, self.turning * self.turn_speed
             else:
                 self.turning = 0.0
+            # 3. Forward check. last_obstacle makes the stop "sticky": forward stays 0 until the box has
+            #    been clear for clear_s (release hysteresis, no stop/go pulses into an obstacle).
             if out.linear.x > 0 and self.obstacle_ahead(out.linear.x, out.angular.z):
                 self.last_obstacle = now
             if out.linear.x > 0 and now - self.last_obstacle < self.clear_s:
                 out.linear.x = 0.0
                 why = 'obstacle ahead'
+            # 4. Turn-in-place check.
             if out.angular.z != 0.0 and out.linear.x == 0.0 and self.too_close_to_turn(out.angular.z):
                 out.angular.z = 0.0  # a corner of the body would sweep into it
                 why = (why + ', ' if why else '') + 'too close to turn'
+        # 5. Back-out (needs a fresh scan to know the rear is clear).
         if now - self.scan_time <= 0.5:
             out, why = self.backout_step(now, out, why)
+        # 6. Backing out is a planned action, not a "blocked" state. Events go to the GUI only on change.
         backing = why == 'backing out'
         if backing:
             why = ''
@@ -342,6 +407,8 @@ class Guard:
             if blocked:
                 rospy.logwarn('tron_guard: %s -> forward motion cut', why)
         self.blocked = blocked
+        # Publish while the planner is active, while blocked (explicit zeros) or while backing out.
+        # When the planner is silent we publish nothing and the bridge watchdog sends zero.
         if now - self.cmd_time <= 0.5 or blocked or backing:
             self.pub.publish(out)
 
