@@ -239,7 +239,7 @@ def environment(ip):
 
 
 # ---------------------------------------------------------------------------------------------------
-# Translations (Hungarian -> English)
+# 3. Translations (Hungarian -> English)
 # ---------------------------------------------------------------------------------------------------
 # The UI is written in Hungarian. TRANSLATIONS gives the English text of every UI string;
 # REVERSE goes back (needed when the language is switched while texts are already on screen).

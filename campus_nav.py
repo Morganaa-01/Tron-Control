@@ -1,5 +1,21 @@
 #!/usr/bin/env python3
-"""Gazebo-only pose and velocity interface for the Campus Heart experiment."""
+"""Gazebo-only pose and velocity interface for the Campus Heart experiment.
+
+Simulation only (it refuses to run unless ROS_MASTER_URI is the local Gazebo master on 11321).
+The real robot uses tron_nav + bridge/tron_cmd_bridge.py instead.
+
+What it does, every 50 ms (run()):
+  1. reads the robot pose from Gazebo (/gazebo/model_states) and publishes TF + /campus/odom,
+  2. turns the three simulated laser scans into obstacle points (scan_points),
+  3. follows the move_base global plan towards the goal (Follower), or backs out of a tight
+     spot (Escape), or obeys a manual /campus/nav_cmd_vel request when there is no goal,
+  4. scales the command down until stopping is still possible before every obstacle (limit_command),
+  5. ramps the speed smoothly (a balancing robot must never get a step change) and converts it
+     into the robot's own command scale (Motion), publishes /cmd_vel and logs a CSV line.
+Mission keeps the goal state and ends it with a clear message (arrived / no path / no progress).
+
+Run with `--urdf CMD...` it prints the robot description with the simulated lasers added (with_laser).
+"""
 
 import math
 import subprocess
@@ -7,6 +23,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+# Frame names published by this node and the Gazebo model name of the robot.
 SCAN_FRAME = 'campus_laser'
 LOW_SCAN_FRAME = 'campus_low_laser'
 REAR_SCAN_FRAME = 'campus_rear_laser'
@@ -39,6 +56,7 @@ MIN_OBSTACLE_Z, MAX_OBSTACLE_Z = 0.08, 1.30
 
 
 def with_laser(description):
+    """Return the robot URDF with the three simulated laser sensors (SENSORS) attached to its root link."""
     robot = ET.fromstring(description)
     child_links = {node.attrib['link'] for node in robot.findall('./joint/child')}
     roots = [link.attrib['name'] for link in robot.findall('link') if link.attrib['name'] not in child_links]
@@ -158,6 +176,7 @@ class Motion:
     LEFT, RIGHT = (0.30, 0.60), (-0.25, 0.40)  # (dead zone, gain) of the feed-forward
 
     def __init__(self):
+        """history: recent poses for the speed estimate; hold: where to stand still; iv/iw: integrators."""
         self.history, self.hold = [], None
         self.iv = self.iw = 0.0
 
@@ -193,6 +212,11 @@ class Motion:
         )
 
     def command(self, v, w, real_v, real_w):
+        """Wanted (v, w) and measured (real_v, real_w) -> the command to publish.
+
+        Inverse of the measured speed model plus a slow integral correction; turning adds a
+        feed-forward that jumps over the dead zone (left and right differ).
+        """
         self.iv = max(-0.15, min(0.15, self.iv + 0.25 * (v - real_v) * PERIOD))
         self.iw = max(-0.5, min(0.5, self.iw + 1.2 * (w - real_w) * PERIOD))
         forward = (v - self.BIAS) / self.GAIN + self.iv
@@ -216,6 +240,7 @@ class Follower:
     HEADING_GAIN = 1.2
 
     def __init__(self):
+        """at_goal is latched so balancing drift near the goal does not restart the approach."""
         self.at_goal = False
 
     def command(self, x, y, yaw, plan, goal):
@@ -288,10 +313,12 @@ class Mission:
     PROGRESS_TIMEOUT, PROGRESS, LONGER_ROUTE = 120.0, 0.25, 1.0
 
     def __init__(self):
+        """No goal yet; id counts goals so an old plan is never used for a new goal."""
         self.goal, self.result = None, 'idle: waiting for a goal'
         self.id = 0
 
     def start(self, now, goal):
+        """A new goal: reset the progress and no-path timers."""
         self.goal, self.id = goal, self.id + 1
         self.no_path_since, self.best, self.best_at = None, math.inf, now
         self.result = None
@@ -328,6 +355,7 @@ class Mission:
         return None
 
     def finish(self, message):
+        """End the goal with this message (it is shown as the status)."""
         self.goal, self.result = None, message
         return message
 
@@ -345,10 +373,12 @@ class Escape:
     """Back out of a footprint-in-collision spot where move_base finds no command."""
 
     def __init__(self):
+        """Not stuck, not backing."""
         self.still_since = None
         self.until = 0.0
 
     def update(self, now, goal_active, points, moving):
+        """Back-out speed (m/s, sign away from the nearest point) while backing, else None."""
         nearest = min(points, key=lambda p: math.hypot(*p), default=None)
         close = nearest is not None and math.hypot(*nearest) < STOP_RADIUS + 0.08
         if not goal_active or not close:
@@ -364,6 +394,9 @@ class Escape:
 
 
 def run():
+    """The ROS node (see the module docstring for the steps). Imports ROS only here, so the pure
+    functions above can be unit-tested without ROS.
+    """
     import os
     from urllib.parse import urlparse
 
@@ -382,6 +415,7 @@ def run():
     from std_msgs.msg import Empty, String
     from visualization_msgs.msg import Marker
 
+    # Publishers, controller objects and the shared state of the callbacks.
     rospy.init_node('campus_nav_bridge')
     transforms = tf.TransformBroadcaster()
     velocity = rospy.Publisher('/cmd_vel', Twist, queue_size=1)
@@ -407,6 +441,7 @@ def run():
     static_map = None
 
     def on_models(message):
+        """Gazebo model states: keep the robot's pose and twist with the arrival time."""
         nonlocal pose_sample
         if MODEL in message.name:
             index = message.name.index(MODEL)
@@ -415,13 +450,16 @@ def run():
             pose_sample = None
 
     def on_scan(message, frame):
+        """Keep the newest scan of each simulated laser with its arrival time."""
         scan_samples[frame] = (time.monotonic(), message)
 
     def on_request(message):
+        """Manual velocity request (tests / teleoperation), used only when no goal is active."""
         nonlocal request
         request = (time.monotonic(), message)
 
     def on_map(message):
+        """Static map, used to reject goals inside or next to walls (goal_problem)."""
         nonlocal static_map
         info = message.info
         static_map = (
@@ -430,11 +468,13 @@ def run():
         )
 
     def on_cancel(_):
+        """Operator stop from the GUI (/campus/cancel)."""
         if mission.goal is not None:
             mission.cancel()
             rospy.loginfo('Campus navigation: goal cancelled by the operator')
 
     def on_goal(message):
+        """New goal from RViz (/campus/goal): reject it if unreachable on the map, otherwise start it."""
         if message.header.frame_id.lstrip('/') not in ('', MAP_FRAME):
             rospy.logwarn('Campus navigation: goal ignored, it must be in %s', MAP_FRAME)
             return
@@ -476,6 +516,7 @@ def run():
                 plan = (number, time.monotonic(), points)
             time.sleep(0.5)
 
+    # Wire up the inputs, start the planner thread, and publish zero on shutdown.
     rospy.Subscriber('/gazebo/model_states', ModelStates, on_models, queue_size=1)
     for frame, sensor in SENSORS.items():
         rospy.Subscriber(sensor[0], LaserScan, on_scan, frame, queue_size=1)
@@ -485,11 +526,13 @@ def run():
     rospy.Subscriber('/campus/cancel', Empty, on_cancel, queue_size=1)
     threading.Thread(target=planner, daemon=True).start()
     rospy.on_shutdown(lambda: velocity.publish(Twist()))
+    # Main loop, every PERIOD (50 ms).
     while not rospy.is_shutdown():
         now = time.monotonic()
         model, desired = pose_sample, request
         state = None
         upright, points, reason = False, None, 'no fresh pose from Gazebo'
+        # 1-2. Fresh pose (< 0.35 s): publish TF and odometry, then collect obstacle points.
         if model and now - model[0] < 0.35:
             _, pose, twist = model
             q = pose.orientation
@@ -543,6 +586,7 @@ def run():
                     break
                 points += found
 
+        # Choose the target command: plan follower, back-out, or a manual request; then make it safe.
         target, target_turn = 0.0, 0.0
         if upright and points is not None:
             active = mission.goal is not None
@@ -567,6 +611,7 @@ def run():
             if wanted and not target:
                 reason = 'obstacle in the direction of travel'
             if active:
+                # Progress is measured along the remaining planned path.
                 remaining = None
                 if route:
                     nearest = min(
