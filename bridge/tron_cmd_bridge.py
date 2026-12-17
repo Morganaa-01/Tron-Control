@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Safe /cmd_vel -> TRON1 motion host bridge (WebSocket ws://10.192.1.2:5000).
 
-Runs ON THE ROBOT (10.192.1.3), next to the ROS master, so a Wi-Fi drop between the Dell and the
-robot makes the watchdog stop the robot instead of leaving the last speed active.
+This is the ONLY program in the project that sends motion commands to the robot. Everything else
+(move_base, the guard, the GUI) only publishes /cmd_vel; this bridge decides what really reaches
+the LimX motion controller, and it is written so that every failure ends in "send zero".
+
+Where it runs and why:
+  It runs ON THE ROBOT (Jetson, 10.192.1.3), next to the ROS master. If the Wi-Fi between the Dell
+  and the robot drops, /cmd_vel stops arriving here, the watchdog fires and the robot stops. (If it
+  ran on the Dell, a Wi-Fi drop would leave the last speed active on the robot.)
 
 Safety rules built in:
   * only `request_twist` is sent, plus two opt-in requests (enable odometry; walk mode while already
@@ -22,6 +28,13 @@ Modes:
   pulse  no ROS: send one short constant command, e.g. --pulse 0.1 0 1.0  (x m/s, z rad/s, seconds)
   listen connect and print what the motion host sends; sends nothing at all
 
+File layout:
+  1. constants (robot id, address, status words that block motion)
+  2. MiniWebSocket - a tiny WebSocket client (the robot has no extra Python packages)
+  3. Bridge - all safety state and decisions (status gate, fence, drift / foreign motion, watchdog)
+  4. run_ros / run_pulse / run_listen - the three modes
+  5. main() - command line options and their hard ceilings
+
 Python 3.8, standard library (+ rospy for the ros mode). Every sent/received message is logged.
 """
 
@@ -38,20 +51,38 @@ import threading
 import time
 import uuid
 
+# ---------------------------------------------------------------------------------------------------
+# 1. Constants
+# ---------------------------------------------------------------------------------------------------
+# Robot serial number: the LimX API wants it in every request ("accid").
 ACCID = 'WF_TRON1A_441'
+# Motion host = the LimX controller computer inside the robot (not the Jetson).
 URI_HOST, URI_PORT = '10.192.1.2', 5000
 # The motion host sends notify_robot_info about 3 times a second. Seen on 2026-12-14 while sitting:
 # {"status": "DAMPING", "imu": "OK", "motor": "OK", "battery": "65", "sw_version": "robot-tron1-r-3.5.10..."}
 STATUS_MAX_AGE = 1.0
+# Statuses in which the robot must not be driven (DAMPING = motors limp / sitting).
 BLOCKED_STATUS = {'DAMPING'}
+# The only non-twist requests the bridge may send (see send_request). Anything else raises.
 ALLOWED_REQUESTS = {'request_enable_odom', 'request_walk_mode'}
+# Status words that also block motion: e-stop, error, fall, sit, damping, calibration, preparing.
 BLOCKED_WORDS = ('EMG', 'ERR', 'FALL', 'SIT', 'DAMP', 'ZERO', 'CALIB', 'PREPAR')
 
 
+# ---------------------------------------------------------------------------------------------------
+# 2. Minimal WebSocket client
+# ---------------------------------------------------------------------------------------------------
+# The robot's Python has no websocket package and we do not install anything on it, so this is
+# a small hand-written client with only what the LimX JSON API needs.
 class MiniWebSocket:
     """Tiny RFC 6455 text-frame client (masking, ping/pong, close). Enough for the LimX JSON API."""
 
     def __init__(self, host, port, on_text, log, timeout=3.0):
+        """Open the TCP connection and do the HTTP "Upgrade: websocket" handshake.
+
+        Raises ConnectionError if the motion host does not answer "101 Switching Protocols".
+        After the handshake a background thread (_read_loop) receives the robot's messages.
+        """
         self.host, self.port, self.on_text, self.log = host, port, on_text, log
         self.sock = socket.create_connection((host, port), timeout=timeout)
         key = base64.b64encode(os.urandom(16)).decode()
@@ -79,6 +110,12 @@ class MiniWebSocket:
         self.reader.start()
 
     def _send_frame(self, opcode, payload):
+        """Send one complete (FIN) frame. Client frames must be masked (RFC 6455 section 5.3).
+
+        The lock keeps frames from the 30 Hz send loop and pong replies from the reader thread
+        from interleaving on the socket.
+        """
+        # First byte: FIN bit + opcode. Second byte: MASK bit + payload length (7, 16 or 64 bit).
         header = bytes([0x80 | opcode])
         n = len(payload)
         if n < 126:
@@ -93,11 +130,13 @@ class MiniWebSocket:
             self.sock.sendall(header + mask + masked)
 
     def send_text(self, text):
+        """Send one JSON text message; fails loudly if the socket is already closed."""
         if not self.open:
             raise ConnectionError('websocket is closed')
         self._send_frame(0x1, text.encode())
 
     def _recv_exact(self, n):
+        """Return exactly n bytes, reading more from the socket when the buffer is short."""
         while len(self.buffer) < n:
             chunk = self.sock.recv(65536)
             if not chunk:
@@ -107,6 +146,11 @@ class MiniWebSocket:
         return data
 
     def _read_loop(self):
+        """Background thread: decode incoming frames and pass complete text messages to on_text.
+
+        Handles ping (answers pong), close, and fragmented messages. Any socket error ends the loop
+        and marks the connection closed; the send loop then notices `open == False` and stops the bridge.
+        """
         fragments = b''
         try:
             while self.open:
@@ -120,6 +164,7 @@ class MiniWebSocket:
                 payload = self._recv_exact(n)
                 if mask:
                     payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+                # Opcodes: 0x9 ping -> answer pong (0xA); 0x8 close; 0x0/0x1/0x2 continuation/text/binary.
                 if opcode == 0x9:
                     self._send_frame(0xA, payload)
                 elif opcode == 0x8:
@@ -136,6 +181,7 @@ class MiniWebSocket:
         self.open = False
 
     def close(self):
+        """Send a normal close frame (code 1000) if still open, then close the socket. Never raises."""
         if self.open:
             self.open = False
             try:
@@ -148,6 +194,10 @@ class MiniWebSocket:
             pass
 
 
+# ---------------------------------------------------------------------------------------------------
+# 3. Bridge: safety state and decisions
+# ---------------------------------------------------------------------------------------------------
+# Drift warning: the robot rolls faster than DRIFT_SPEED for DRIFT_SECONDS while we command zero.
 DRIFT_SPEED = 0.05  # m/s while the command is zero
 DRIFT_SECONDS = 2.0
 # 1.6.2: faster than navigation ever commands (max 0.3 m/s) -> someone drives with the remote, or the
@@ -157,16 +207,27 @@ FOREIGN_SECONDS = 0.5
 
 
 def clamp(value, limit):
+    """Limit value to [-limit, +limit]. NaN becomes 0.0, so a broken command can never become motion."""
     if value != value:  # NaN
         return 0.0
     return max(-limit, min(limit, float(value)))
 
 
 class Bridge:
+    """All safety state of the bridge and every decision about what is sent to the robot.
+
+    Threads that touch this object:
+      * the send loop (loop) - 30 Hz, the only place that sends request_twist,
+      * the WebSocket reader (received) - robot status, odometry, clock offset,
+      * ROS callbacks (set_target, localization, new goals).
+    Shared values are read and written under state_lock.
+    """
+
     foreign_since = None  # class defaults: tests build a Bridge without __init__
     foreign_locked = False
 
     def __init__(self, args):
+        """Start in the safest state: target zero, no status, no odometry, not localized."""
         self.args = args
         self.log_file = open(args.log, 'a', buffering=1) if args.log else None
         self.ws = None
@@ -197,17 +258,27 @@ class Bridge:
         return int(time.time() * 1000.0 + offset)
 
     def log(self, text):
+        """Print one time-stamped line and append it to the log file (TRON Control shows this log)."""
         line = '%s %s' % (time.strftime('%H:%M:%S'), text)
         print(line, flush=True)
         if self.log_file:
             self.log_file.write(line + '\n')
 
     def received(self, text):
+        """Handle one message from the motion host (called from the WebSocket reader thread).
+
+        * every message: learn the motion host's clock offset from its timestamp,
+        * notify_odom: update the robot position (fence) and check drift / foreign motion,
+        * notify_robot_info: update the robot status (WALK, DAMPING, ...) and the battery warning,
+        * anything else: just log it (answers to our requests, errors).
+        """
         try:
             message = json.loads(text)
         except ValueError:
             message = {}
         stamp = message.get('timestamp') if isinstance(message, dict) else None
+        # The motion host's clock is not synchronised with the Jetson (seen: +234 s). Requests with a
+        # "wrong" timestamp are ignored by LimX, so we send timestamps in the motion host's clock.
         if isinstance(stamp, (int, float)) and stamp > 1e12:
             offset = stamp - time.time() * 1000.0
             with self.state_lock:
@@ -233,7 +304,9 @@ class Bridge:
                         )
                     self.odom_xy = (float(position[0]), float(position[1]))
                     self.odom_time = now
+            # Robot-reported speed: used for the drift warning and the foreign-motion lock.
             self.check_drift(data.get('twist_linear'), now)
+            # Odometry arrives often; log it only twice a second to keep the log readable.
             if now - self.last_odom_log >= 0.5:
                 self.last_odom_log = now
                 self.log(
@@ -280,6 +353,11 @@ class Bridge:
         localization topic is subscribed later (run_ros), and every twist is still gated on it."""
         with self.state_lock:
             status, age = self.robot_status, time.monotonic() - self.status_time
+        # Gates, in order. The first "no" wins and its reason is logged once:
+        #   1. fresh robot status, and not a blocking one (sitting, damping, error, ...)
+        #   2. not locked by foreign motion (remote control / robot moving by itself)
+        #   3. inside the fence (if --fence is on)
+        #   4. localized on the map (if --require-localized)
         if age > STATUS_MAX_AGE:
             return False, 'no fresh robot status'
         if not status or status in BLOCKED_STATUS or any(w in status for w in BLOCKED_WORDS):
@@ -325,6 +403,7 @@ class Bridge:
         speed = math.hypot(float(twist_linear[0]), float(twist_linear[1]))
         self.check_foreign(speed, now)
         with self.state_lock:
+            # "Commanding zero" = target is zero, or the watchdog has already zeroed a stale target.
             commanding_zero = self.target == (0.0, 0.0) or now - self.last_cmd > self.args.timeout
         if commanding_zero and speed > DRIFT_SPEED and self.robot_status == 'WALK':
             if self.drift_since is None:
@@ -374,6 +453,7 @@ class Bridge:
             self.fence_origin = self.odom_xy if fresh else None  # None: set by the next odometry message
             self.fence_radius = radius
             was_tripped, self.fence_tripped = self.fence_tripped, False
+            # The new goal is also the operator saying "go on" after a foreign-motion lock.
             self.foreign_locked, self.foreign_since = False, None
         self.log(
             'new goal%s: fence centre moved to the robot, radius %.1f m%s'
@@ -395,6 +475,7 @@ class Bridge:
         return x
 
     def connect(self):
+        """Open the WebSocket to the motion host (skipped in --dry-run)."""
         if self.args.dry_run:
             self.log('DRY RUN: no websocket connection, nothing is sent to the robot')
             return
@@ -410,7 +491,14 @@ class Bridge:
         return z
 
     def send_twist(self, x, z):
+        """Shape, clamp and gate one command, then send it as request_twist.
+
+        Order matters: first the dead band / start threshold, then the hard speed clamp, then the
+        safety gate (motion_allowed). If the gate says no, zero is sent instead, so the motion host
+        keeps receiving a steady 30 Hz stream either way.
+        """
         x, z = clamp(self.shape_speed(x), self.args.max_x), clamp(self.shape_turn(z), self.args.max_z)
+        # Zero is always allowed; only non-zero commands go through the safety gate.
         if (x or z) and self.ws is not None:
             allowed, why = self.motion_allowed()
             if not allowed:
@@ -425,6 +513,7 @@ class Bridge:
             'title': 'request_twist',
             'timestamp': self.stamp(),
             'guid': uuid.uuid4().hex,
+            # x = forward m/s, z = turn rad/s, y (sideways) is always 0 for the wheel-legged TRON1.
             'data': {'x': round(x, 3), 'y': 0.0, 'z': round(z, 3)},
         }
         text = json.dumps(message)
@@ -435,6 +524,7 @@ class Bridge:
         self.ws.send_text(text)
         if x or z:
             self.moving_sent += 1
+        # Log every 15th motion message (about twice a second at 30 Hz), not all of them.
         if self.args.verbose or ((x or z) and self.moving_sent % 15 == 1):
             self.log('>> twist x=%.3f z=%.3f (motion message #%d)' % (x, z, self.moving_sent))
 
@@ -458,6 +548,7 @@ class Bridge:
         self.log('>> ' + text)
 
     def zero(self, times=3):
+        """Send a zero twist a few times (start-up and exit). Stops quietly if the socket is gone."""
         for _ in range(times):
             try:
                 self.send_twist(0.0, 0.0)
@@ -467,6 +558,7 @@ class Bridge:
             time.sleep(0.05)
 
     def set_target(self, x, z):
+        """Store the newest command and its time; the send loop picks it up (watchdog uses the time)."""
         with self.state_lock:
             self.target = (float(x), float(z))
             self.last_cmd = time.monotonic()
@@ -479,6 +571,7 @@ class Bridge:
             with self.state_lock:
                 age = time.monotonic() - self.last_cmd
                 x, z = self.target
+            # Watchdog: a command older than --timeout is treated as zero. Log only the first time.
             if age > self.args.timeout:
                 if not self.sent_zero_after_timeout and (x or z):
                     self.log('watchdog: no fresh /cmd_vel for %.2f s -> zero' % age)
@@ -496,6 +589,7 @@ class Bridge:
                 self.log('websocket closed; stopping bridge')
                 self.stop.set()
                 break
+            # Fixed-rate scheduling: aim at absolute times so the rate does not slowly drift.
             next_time += period
             delay = next_time - time.monotonic()
             if delay < -period:  # fell behind (slow host): resynchronise
@@ -503,18 +597,32 @@ class Bridge:
             self.stop.wait(max(delay, 0.0))
 
     def shutdown(self, *_):
+        """Signal handler (Ctrl+C / SIGTERM): end the send loop; main() then sends zero."""
         if not self.stop.is_set():
             self.log('stopping: sending zero')
         self.stop.set()
 
 
+# ---------------------------------------------------------------------------------------------------
+# 4. Modes
+# ---------------------------------------------------------------------------------------------------
 def run_ros(bridge):
+    """Default mode: follow /cmd_vel from ROS.
+
+    Subscribes to:
+      * --topic (/cmd_vel)            -> the command to send,
+      * --loc-topic (/tron/loc_status) -> with --require-localized: motion only while localized,
+      * /tron/pose + /move_base/goal   -> with --fence-per-goal: move the fence for every new goal.
+    Then runs the send loop in this thread until stopped.
+    """
     import rospy
     from geometry_msgs.msg import Twist
 
+    # disable_signals: our own SIGINT/SIGTERM handler (Bridge.shutdown) must run, not rospy's.
     rospy.init_node('tron_cmd_bridge', disable_signals=True)
 
     def callback(msg):
+        """New /cmd_vel: keep only forward speed (x) and turn rate (z); sideways is never used."""
         bridge.set_target(msg.linear.x, msg.angular.z)
 
     rospy.Subscriber(bridge.args.topic, Twist, callback, queue_size=1)
@@ -522,6 +630,7 @@ def run_ros(bridge):
         from std_msgs.msg import String
 
         def on_loc(msg):
+            """Localizer status (JSON in a String): remember localized yes/no and when it arrived."""
             try:
                 ok = bool(json.loads(msg.data).get('localized'))
             except ValueError:
@@ -539,10 +648,12 @@ def run_ros(bridge):
         pose = {'xy': None, 't': -1e9}
 
         def on_pose(msg):
+            """Remember the latest localized pose; used to measure how far a new goal is."""
             pose['xy'] = (msg.pose.pose.position.x, msg.pose.pose.position.y)
             pose['t'] = time.monotonic()
 
         def on_goal(msg):
+            """A new move_base goal: re-centre the fence on the robot (radius from the goal distance)."""
             g = msg.goal.target_pose.pose.position
             dist = None
             if pose['xy'] is not None and time.monotonic() - pose['t'] < 5.0:
@@ -560,6 +671,10 @@ def run_ros(bridge):
 
 
 def run_pulse(bridge):
+    """Test mode without ROS: send one constant command for a few seconds (max 3 s), then zero.
+
+    A feeder thread plays the role of /cmd_vel; all the normal gates and clamps still apply.
+    """
     x, z, seconds = bridge.args.pulse
     if seconds <= 0 or seconds > 3.0:
         raise SystemExit('pulse length must be between 0 and 3 s')
@@ -570,6 +685,7 @@ def run_pulse(bridge):
     end = time.monotonic() + seconds
 
     def feeder():
+        """Refresh the target every 50 ms (keeps the watchdog happy), then zero and stop."""
         while time.monotonic() < end and not bridge.stop.is_set():
             bridge.set_target(x, z)
             time.sleep(0.05)
@@ -582,11 +698,20 @@ def run_pulse(bridge):
 
 
 def run_listen(bridge, seconds):
+    """Listen-only mode: connect, log what the robot reports for a while, send nothing."""
     bridge.log('listen only for %.0f s: nothing is sent' % seconds)
     bridge.stop.wait(seconds)
 
 
+# ---------------------------------------------------------------------------------------------------
+# 5. Command line
+# ---------------------------------------------------------------------------------------------------
 def main(argv=None):
+    """Parse options, apply hard ceilings, run the chosen mode, and always send zero at the end.
+
+    The hard ceilings below protect against a typo on the command line: whatever is passed,
+    the bridge never goes above 0.5 m/s, 1.0 rad/s, a 1 s watchdog or a 15 m fence.
+    """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('mode', choices=['ros', 'pulse', 'listen'], nargs='?', default='ros')
     p.add_argument('--pulse', type=float, nargs=3, metavar=('X', 'Z', 'SECONDS'), default=(0.0, 0.0, 1.0))
@@ -645,6 +770,7 @@ def main(argv=None):
     p.add_argument('--verbose', action='store_true', help='also log zero commands')
     p.add_argument('--log', default=os.path.expanduser('~/tron_bridge/bridge.log'))
     args = p.parse_args(argv)
+    # Hard ceilings: no command line value can go above these.
     args.max_x = min(abs(args.max_x), 0.5)
     args.max_z = min(abs(args.max_z), 1.0)
     args.timeout = min(max(args.timeout, 0.1), 1.0)
@@ -668,6 +794,8 @@ def main(argv=None):
     try:
         if args.odom:
             bridge.send_request('request_enable_odom', {'enable': True})
+        # Optional walk-mode request: only if the robot ALREADY walks (stands up by remote). The bridge
+        # never makes the robot stand up by itself; if it is not walking we stop here and move nothing.
         if args.walk_mode_first and args.mode != 'listen':
             time.sleep(1.0)  # get a fresh status first
             allowed, why = bridge.motion_allowed(check_localization=False)
@@ -688,6 +816,7 @@ def main(argv=None):
         else:
             run_ros(bridge)
     finally:
+        # Whatever happened (normal end, Ctrl+C, exception): stop the robot before exiting.
         if args.mode != 'listen':
             bridge.zero(5)
         if bridge.ws:
