@@ -1,4 +1,29 @@
-"""TRON Control — Ubuntu 20.04 / Python 3.8+, standard library only."""
+"""TRON Control — the operator GUI on the Dell laptop (Ubuntu 20.04 / Python 3.8+, standard library only).
+
+Tabs:
+  Robot • mapping      ① connection ② ROS master ③ LiDAR ④ FAST-LIO mapping ⑤ RViz ⑥ stop + save ⑦ copy map
+  Navigation • A→B     nav_panel.NavPanel (autonomous A→B on the real robot or in a 2D simulator)
+  Data • checks        open a PCD, preflight check, raw rosbag recording, 2D map from a PCD
+  Simulation • Gazebo  local Gazebo worlds (Campus Heart, WF_TRON1B, walking person)
+  Live proximity       nearest LiDAR point, shown as information only (never a permission to move)
+
+How it works:
+  * Everything on the robot is done over ssh (key ~/.ssh/tron_control_ed25519, user guest).
+    Small Python helper scripts (the *_CHUNKS / VALIDATE* strings below) are sent base64-encoded
+    with pycmd(), so file and map names never become shell code.
+  * Slow work runs in one worker thread at a time (App.task). Worker threads never touch Tk
+    widgets: they put events on a queue (App.emit) and App.pump() applies them in the Tk loop.
+  * Every button shows its state with a symbol and colour: … running, ● OK, ! error, ○ stopped.
+  * Logs: ~/.local/state/tron-control/ (session_*.log, one file per process, navigation_*.log).
+  * This program never sends motion commands; only the bridge (Navigation tab ⑤) can move the robot.
+
+File layout:
+  1. version and timing constants
+  2. remote helper scripts (run on the robot through pycmd)
+  3. translations (Hungarian -> English)
+  4. small pure helpers (clock, survey text, window layout) — unit-tested
+  5. App: building the window, event pump, ssh helpers, then one method per button
+"""
 
 import base64
 import hashlib
@@ -16,6 +41,9 @@ import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
+# ---------------------------------------------------------------------------------------------------
+# 1. Version and timing
+# ---------------------------------------------------------------------------------------------------
 APP_VERSION = '1.6.4'
 RELEASE_DATE = '2026-12-16'
 CLOCK_LIMIT = 5.0  # seconds; FAST-LIO and the raw recorder refuse larger offsets
@@ -24,6 +52,7 @@ STILL_AFTER = 3  # ...and a little longer while FAST-LIO initializes
 
 
 def status_color(text):
+    """Text colour for a status string, chosen by its first symbol (! red, ● green, … amber)."""
     if text.startswith('!'):
         return '#c62828'
     if text.startswith('●'):
@@ -34,17 +63,26 @@ def status_color(text):
 
 
 def version_banner():
+    """Version line shown in the window title and at the top of the window."""
     return 'TRON Control ' + APP_VERSION + ' • ' + RELEASE_DATE
 
 
+# ---------------------------------------------------------------------------------------------------
+# 2. Robot paths and remote helper scripts (sent with pycmd, run by python3 on the robot)
+# ---------------------------------------------------------------------------------------------------
+# FAST-LIO package on the robot (PCD files are saved in ROOT/PCD) and its workspace setup file.
 ROOT = '/home/guest/catkin_ws/src/fast-lio-mapping_and_localization-sc-qn/third_party/FAST_LIO'
 SETUP = '/home/guest/catkin_ws/devel_isolated/setup.bash'
+# GUI settings on the Dell (IP, folders, language, ...).
 CONFIG = Path.home() / '.config/tron-control/settings.json'
+# VALIDATE: check that a binary PCD file is complete (header + exact byte size). Prints JSON.
 VALIDATE = "\nimport os, json, sys\np=sys.argv[1]\nwith open(p,'rb') as f:\n    h={}\n    for i in range(64):\n        line=f.readline(4096)\n        if not line or len(line)>=4096: raise RuntimeError('Hibas PCD fejlec')\n        s=line.decode('ascii').strip()\n        if not s or s.startswith('#'): continue\n        key, *values=s.split(); h[key]=values\n        if key=='DATA': break\n    else: raise RuntimeError('Nincs DATA sor')\n    offset=f.tell()\nif h.get('DATA')!=['binary']: raise RuntimeError('Csak binary PCD ellenorizheto')\nn=int(h['POINTS'][0]); sizes=list(map(int,h['SIZE']))\ncounts=list(map(int,h.get('COUNT',['1']*len(sizes))))\nif len(sizes)!=len(counts): raise RuntimeError('Hibas mezok')\nexpected=offset+n*sum(a*b for a,b in zip(sizes,counts))\nif n<=0 or os.path.getsize(p)!=expected: raise RuntimeError('Hianyos PCD fajl / hibas meret')\nprint(json.dumps({'bytes':expected,'points':n,'path':p}))\n"
 
 
 # Remote scripts are encoded by pycmd; user names never become shell code.
 
+# LIVE_HEALTH: listen 2.5 s; count LiDAR / IMU / mapped cloud messages, find the nearest LiDAR point
+# (ignoring the first 0.5 m), and list the running nodes. Used by the 5 s health monitor.
 # Measures arrival of new messages, not potentially unsynchronized header stamps.
 LIVE_HEALTH = r"""
 import json,time,math,threading
@@ -69,6 +107,7 @@ nodes=sorted(set(n for group in state for topic, names in group for n in names))
 with lock: print(json.dumps({'counts':counts,'nearest':nearest[0],'nodes':nodes}))
 """
 
+# PREFLIGHT: robot clock (epoch), free disk under ROOT and available memory. Prints JSON.
 PREFLIGHT = r"""
 import os,sys,time,json,shutil
 memory={}
@@ -78,6 +117,7 @@ with open('/proc/meminfo') as f:
 usage=shutil.disk_usage(sys.argv[1])
 print(json.dumps({'epoch':time.time(),'disk_free_GiB':round(usage.free/2**30,2),'memory_available_GiB':round(memory['MemAvailable']/2**30,2)}))
 """
+# VALIDATE_BAGS: a raw recording folder has closed, non-empty bags with LiDAR and IMU; write manifest.json.
 VALIDATE_BAGS = r"""
 import os,sys,glob,json,rosbag
 folder=sys.argv[1]
@@ -98,6 +138,8 @@ os.replace(folder+'/manifest.json.tmp',folder+'/manifest.json')
 print(json.dumps(result))
 """
 
+# PREPARE_CHUNKS: before mapping, archive a leftover scans*.pcd, create the new recording folder,
+# and write its recording.launch (FAST-LIO mapping launch with PCD saving switched on).
 PREPARE_CHUNKS = r"""
 import os,sys,glob,json
 from xml.sax.saxutils import escape
@@ -119,6 +161,9 @@ with open(launch,'x') as f: f.write(xml)
 print(launch)
 """
 
+# FINALIZE_CHUNKS: after mapping, check that the numbered PCD parts are complete and without gaps,
+# validate each, hard-link them into the recording folder (never copy / delete data first),
+# and write manifest.json.
 FINALIZE_CHUNKS = r"""
 import os,sys,glob,json,subprocess
 root,dest,validator=sys.argv[1:4]
@@ -154,6 +199,7 @@ os.replace(dest+'/manifest.json.tmp',dest+'/manifest.json')
 print(json.dumps(manifest))
 """
 
+# LIST_RECORDING: validate and list the PCD files of a recording folder (or one legacy .pcd file).
 LIST_RECORDING = r"""
 import os,sys,json,subprocess
 p,validator=sys.argv[1:3]
@@ -169,12 +215,18 @@ print(json.dumps([json.loads(subprocess.check_output([sys.executable,'-c',valida
 
 
 def pycmd(script, *args):
+    """Shell command that runs `script` with python3 on the robot, with *args as sys.argv[1:].
+
+    The script travels base64-encoded and every argument is shell-quoted, so nothing typed in
+    the GUI (map names, paths) can be interpreted as shell code.
+    """
     encoded = base64.b64encode(script.encode()).decode()
     code = 'import base64;exec(base64.b64decode(%r))' % encoded
     return 'python3 -c ' + shlex.quote(code) + ''.join((' ' + shlex.quote(str(a)) for a in args))
 
 
 def environment(ip):
+    """Shell prefix for ROS commands on the robot: source the catkin workspace, point at its master."""
     return (
         'source '
         + shlex.quote(SETUP)
@@ -453,6 +505,9 @@ TRANSLATIONS = {**{k: v for k, v in _NAV_TEXTS.items() if len(k) > 12}, **TRANSL
 REVERSE = {v: k for k, v in TRANSLATIONS.items()}
 
 
+# ---------------------------------------------------------------------------------------------------
+# 4. Small pure helpers (no Tk), unit-tested in test_*.py
+# ---------------------------------------------------------------------------------------------------
 def close_action(running, recording, busy):
     """'quit' (nothing to stop), 'ask' (stop everything, then quit) or 'refuse' (unsaved recording)."""
     if recording:
@@ -463,12 +518,18 @@ def close_action(running, recording, busy):
 
 
 def tr(text):
+    """Text in the current language. Accepts either language as input (via REVERSE), so a text
+    can be translated again after a language switch.
+    """
     canonical = REVERSE.get(text, text)
     return TRANSLATIONS.get(canonical, canonical) if LANGUAGE == 'en' else canonical
 
 
 def translate_existing(text, language):
     # Single-pass replacement avoids re-translating overlapping phrases.
+    """Translate every known phrase inside a longer text (log contents, status lines) into `language`.
+    Longest phrases first, in a single pass, so a short phrase never breaks a longer one.
+    """
     table = TRANSLATIONS if language == 'en' else REVERSE
     table = {k: v for k, v in table.items() if k != v}
     # The formatted process status includes a numeric exit code.
@@ -483,9 +544,11 @@ def clock_offset(robot_epoch, before, after):
 
 
 def clock_ok(offset, uncertainty, limit=CLOCK_LIMIT):
+    """True if the robot clock is surely within `limit` seconds of the Dell clock."""
     return abs(offset) + uncertainty <= limit
 
 
+# Survey result rows: probe key -> label (Hungarian; translated by tr()).
 SURVEY_LABELS = [
     ('master', 'ROS központ'),
     ('odometry', 'Odometria'),
@@ -542,6 +605,7 @@ def scrollable_tab(notebook, padding):
     canvas.configure(yscrollcommand=bar.set)
 
     def fit(_=None):
+        """Keep the inner frame as wide as the page; show the scrollbar only when needed."""
         canvas.itemconfigure(window, width=canvas.winfo_width())
         needed = inner.winfo_reqheight()
         canvas.itemconfigure(window, height=max(needed, canvas.winfo_height()))
@@ -556,12 +620,14 @@ def scrollable_tab(notebook, padding):
     canvas.pack(side='left', fill='both', expand=True)
 
     def wheel(event):
+        """Mouse wheel scrolls the page (only when the content is taller than the window)."""
         if inner.winfo_reqheight() <= canvas.winfo_height():
             return
         step = -1 if (getattr(event, 'num', 0) == 4 or getattr(event, 'delta', 0) > 0) else 1
         canvas.yview_scroll(step * 3, 'units')
 
     def bind_wheel(_):
+        """Bind the wheel to this page when the mouse enters it (each tab has its own canvas)."""
         for seq in ('<Button-4>', '<Button-5>', '<MouseWheel>'):
             canvas.bind_all(seq, wheel)
 
@@ -579,9 +645,22 @@ def fit_window(root, width=1200, height=820):
     root.minsize(min(820, w), min(520, h))
 
 
+# ---------------------------------------------------------------------------------------------------
+# 5. The application window
+# ---------------------------------------------------------------------------------------------------
 class App:
+    """The main window and every action of the Robot, Data and Simulation tabs.
+
+    Important state:
+      processes / process_logs  long-running ssh processes (core, lidar, mapping, bag) and their logs
+      busy                      a task() is running (only one at a time)
+      pending / bag_pending     a recording that still has to be stopped and saved
+      expected_stops            processes we stopped on purpose (shown as ○, not as an error)
+      status                    StringVar per step button (connection, core, lidar, ...)
+    """
 
     def __init__(self, root):
+        """Load the saved settings, build all tabs, then start the event pump and the 5 s health monitor."""
         self.root = root
         root.title(version_banner() + ' • Jenna • HU / EN')
         fit_window(root)
@@ -636,6 +715,7 @@ class App:
         self.sim_world = tk.StringVar(value='')
         self.campus_starts = data.get('campus_starts', {})
         self.rviz_config = tk.StringVar(value=data.get('rviz', ''))
+        # Look: light blue-grey theme, large title, the three button state styles from nav_panel.
         style = ttk.Style()
         style.theme_use('clam')
         style.configure('TFrame', background='#eef3f8')
@@ -649,6 +729,7 @@ class App:
         ttk.Label(root, text=version_banner(), font=('DejaVu Sans', 11, 'bold'), padding=(16, 8)).pack(
             anchor='w'
         )
+        # Tabs (each one scrolls if the window is small).
         tabs = ttk.Notebook(root)
         tabs.pack(fill='both', expand=True)
         outer_page, outer = scrollable_tab(tabs, 16)
@@ -668,7 +749,10 @@ class App:
         ]
         from nav_panel import NavPanel
 
+        # Navigation tab: a separate class (nav_panel.py); it reads the language through the lambda.
         self.nav = NavPanel(self, navigation, lambda: LANGUAGE)
+        # ---- Robot • mapping tab ----
+        # Settings row (IP, SSH, refresh, terminal, map folder) and language / clock / survey row.
         ttk.Label(outer, text='◉  TRON Control', style='Title.TLabel').pack(anchor='w')
         ttk.Label(
             outer, text=tr('Kapcsolódás → LiDAR → térképezés → mentés → másolás'), style='Sub.TLabel'
@@ -713,6 +797,7 @@ class App:
             ),
             style='Sub.TLabel',
         ).pack(anchor='w')
+        # Step buttons ① ... ⑦: (status key, title, description, action).
         grid = ttk.Frame(outer)
         grid.pack(fill='x', pady=12)
         rows = [
@@ -776,6 +861,7 @@ class App:
                     grid, text=tr('▣ Napló'), command=lambda k=key: self.open_process_terminal(k)
                 ).grid(row=i, column=3, padx=4)
         grid.columnconfigure(1, weight=1)
+        # Map name and copy destination, then the operation line, progress bar and log.
         files = ttk.Frame(outer)
         files.pack(fill='x')
         ttk.Label(files, text=tr('Új térkép neve:')).grid(row=0, column=0, sticky='w')
@@ -802,6 +888,7 @@ class App:
             outer, height=8, bg='#122338', fg='#d7e8f8', font=('DejaVu Sans Mono', 9), wrap='word'
         )
         self.log.pack(fill='both', expand=True, pady=5)
+        # Session log file (everything shown in the log box is also written here).
         self.log_dir = Path.home() / '.local/state/tron-control'
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.logfile = self.log_dir / ('session_' + time.strftime('%Y%m%d_%H%M%S') + '.log')
@@ -811,6 +898,7 @@ class App:
                 'Első használat: SSH beállítása, majd Kapcsolat ellenőrzése. A jelszót nem tároljuk.\nA már meglévő Jenna_test_map.pcd másolásához a 7. gombot válaszd.\n'
             ),
         )
+        # ---- Data • checks tab ----
         ttk.Label(tools, text=tr('Adatok és indulási ellenőrzés'), style='Title.TLabel').pack(
             anchor='w', pady=8
         )
@@ -839,6 +927,7 @@ class App:
             ),
             wraplength=950,
         ).pack(anchor='w', pady=12)
+        # ---- Simulation • Gazebo tab ----
         ttk.Label(simulation, text=tr('SZIMULÁCIÓ • csak a Dell gépen'), style='Title.TLabel').pack(
             anchor='w', pady=10
         )
@@ -861,6 +950,7 @@ class App:
             command=lambda: self.start_simulation(wheelfoot=True),
             width=40,
         ).pack(anchor='w', pady=5)
+        # Campus Heart: start, save start position, stop navigation.
         campus_row = ttk.Frame(simulation)
         campus_row.pack(anchor='w', pady=5)
         ttk.Button(
@@ -882,6 +972,7 @@ class App:
         ).pack(side='left', padx=(10, 0))
         from local_tools import WALKER_DEFAULT
 
+        # Walking person: route x1 y1 -> x2 y2 and speed.
         walker_row = ttk.Frame(simulation)
         walker_row.pack(anchor='w', pady=5)
         ttk.Label(walker_row, text=tr('Sétáló ember útvonala (m):')).pack(side='left')
@@ -928,6 +1019,7 @@ class App:
             wraplength=950,
         ).pack(anchor='w', pady=5)
         ttk.Label(simulation, textvariable=self.sim_world, wraplength=950).pack(anchor='w')
+        # ---- Live proximity tab (information only, never a permission to move) ----
         proximity_page, proximity = scrollable_tab(tabs, 12)
         tabs.add(proximity_page, text=tr('Élő közelségfigyelő'))
         self.proximity_text = tk.StringVar(value=tr('— nincs ellenőrizve'))
@@ -953,15 +1045,20 @@ class App:
             ),
             wraplength=900,
         ).pack(anchor='w')
+        # Start the background loops and handle the window close button.
         self.root.after(5000, self.monitor_tick)
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.pump()
 
     def change_language(self, event=None):
+        """Language switch: re-translate every widget text, tab title, status line and the log in place,
+        then save the choice.
+        """
         global LANGUAGE
         LANGUAGE = 'en' if self.language.get() == 'English' else 'hu'
 
         def update(widget):
+            """Recursively translate the "text" option of a widget and all its children."""
             try:
                 value = widget.cget('text')
                 if value:
@@ -984,9 +1081,16 @@ class App:
         self.persist()
 
     def emit(self, *e):
+        """Thread-safe: queue an event (kind, values...) for pump() in the Tk main loop."""
         self.events.put(e)
 
     def pump(self):
+        """Tk main loop, every 100 ms: apply all queued events from worker threads.
+
+        Event kinds: log, status, operation, proximity, done (task finished; may start a queued
+        follow-up such as the clock-sync offer or a chained start), clock_offer, chain, countdown(_close),
+        survey, map_preview, error, saved, campus_position(_error).
+        """
         try:
             while True:
                 e = self.events.get_nowait()
@@ -1056,10 +1160,12 @@ class App:
         self.root.after(100, self.pump)
 
     def host(self):
+        """The robot IP from the entry field, validated as IPv4 (raises ValueError otherwise)."""
         ip = str(ipaddress.IPv4Address(self.ip.get().strip()))
         return ip
 
     def persist(self):
+        """Save the settings (IP, folders, RViz config, language, simulation paths) to ~/.config/tron-control."""
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
         CONFIG.write_text(
             json.dumps(
@@ -1076,6 +1182,12 @@ class App:
         )
 
     def ssh_args(self, ip, cmd, tty=False):
+        """ssh command line for running `cmd` on the robot through a login bash.
+
+        BatchMode: never ask for a password here (the key must be set up; "Set up SSH" does that).
+        tty=True (-tt) is used for long-running processes so Ctrl+C can be sent through stdin.
+        Keep-alives make a dead Wi-Fi link fail within ~15 s instead of hanging.
+        """
         return [
             'ssh',
             '-i',
@@ -1094,6 +1206,7 @@ class App:
         ]
 
     def remote(self, ip, cmd, timeout=20):
+        """Run a short command on the robot and return its stdout; raise RuntimeError on failure."""
         r = subprocess.run(
             self.ssh_args(ip, cmd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout
         )
@@ -1102,6 +1215,9 @@ class App:
         return r.stdout.strip()
 
     def task(self, fn):
+        """Run fn(ip) in a worker thread, one task at a time, with the progress bar running.
+        An exception is logged and shown as an error dialog; "done" is always emitted at the end.
+        """
         if self.busy:
             messagebox.showinfo(tr('Folyamatban'), tr('Várd meg az aktuális művelet végét.'))
             return
@@ -1117,6 +1233,7 @@ class App:
         self.progress.start()
 
         def run():
+            """Worker thread body."""
             try:
                 fn(ip)
             except Exception as ex:
@@ -1128,6 +1245,7 @@ class App:
         threading.Thread(target=run, daemon=True).start()
 
     def setup_ssh(self):
+        """Open a terminal with setup_ssh.sh: creates the key and copies it to the robot (password typed there)."""
         try:
             ip = self.host()
             self.persist()
@@ -1137,6 +1255,7 @@ class App:
             messagebox.showerror('SSH', str(ex))
 
     def open_process_terminal(self, key):
+        """Open a read-only terminal that follows the log file of a process (tail -F)."""
         path = self.process_logs.get(key)
         if not path:
             messagebox.showinfo(
@@ -1159,15 +1278,23 @@ class App:
             self.emit('log', tr('Naplóterminál nem nyitható meg: ') + str(ex) + '\n')
 
     def enable_monitor(self):
+        """Live proximity tab button: start the 5 s health monitor."""
         self.host()
         self.monitor_enabled = True
 
     def stop_all(self):
+        """ "Stop all and save": first save any running recording (mapping, raw bag), then stop the
+        LiDAR, the ROS master started here, and the local simulation.
+
+        Fails closed: if a recording state is unclear, or something was started outside this
+        window, nothing is stopped (so no data is lost).
+        """
         if self.busy:
             messagebox.showinfo('TRON Control', tr('Várd meg az aktuális művelet végét.'))
             return
 
         def work(ip):
+            """Worker thread: save recordings, check for external recorders, then stop sensors and master."""
             self.monitor_enabled = False
             # Fail closed: never stop sensors/master if saving could not finish.
             for key, pending, finish in [
@@ -1221,7 +1348,10 @@ class App:
         self.task(work)
 
     def stop_lidar(self):
+        """Stop the LiDAR driver node (refused while mapping or raw recording runs)."""
+
         def work(ip):
+            """Worker thread: kill the known LiDAR node and wait until it is really gone."""
             for name in ['/laserMapping', '/tron_control_recorder']:
                 if self.node(ip, name):
                     raise RuntimeError(tr('Előbb állítsd le a térképezést és a nyers rögzítést.'))
@@ -1239,6 +1369,10 @@ class App:
         self.task(work)
 
     def monitor_tick(self):
+        """Every 5 s (once enabled): ask the robot for message counts, running nodes and the nearest
+        LiDAR point (LIVE_HEALTH), and update the status lines and the proximity tab.
+        Runs in its own thread and never overlaps a task or another tick.
+        """
         self.root.after(5000, self.monitor_tick)
         if not self.monitor_enabled or self.busy or self.monitor_busy:
             return
@@ -1249,6 +1383,7 @@ class App:
         self.monitor_busy = True
 
         def work():
+            """Background thread: one health query and the resulting status events."""
             try:
                 health = json.loads(self.remote(ip, environment(ip) + pycmd(LIVE_HEALTH), timeout=15))
                 self.emit('status', 'connection', tr('● SSH elérhető'))
@@ -1303,7 +1438,13 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def sync_clock(self, then=None):
+        """Set the robot clock from the Dell (the robot boots at 1970). clock_sync.py runs in a terminal
+        because sudo on the robot needs the password typed by a person. Afterwards the offset is
+        measured again; `then` = a step to start next (e.g. the LiDAR).
+        """
+
         def work(ip):
+            """Worker thread: refuse while sensors run, run clock_sync.py, verify the new offset."""
             for key in ['lidar', 'mapping', 'bag']:
                 process = self.processes.get(key)
                 if process is not None and process.poll() is None:
@@ -1346,6 +1487,7 @@ class App:
         return offset, uncertainty, time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(epoch))
 
     def offer_clock_sync(self, robot_text, offset):
+        """Dialog when the robot clock is off: sync now (then start the LiDAR), start anyway, or cancel."""
         message = (
             tr('A robot órája: ')
             + robot_text
@@ -1366,7 +1508,10 @@ class App:
             self.start('lidar', clock_checked=True)
 
     def survey(self):
+        """ "Survey": run robot_probe.py (read-only) and show which ROS topics / TF the robot offers."""
+
         def work(ip):
+            """Worker thread: run the probe, read its JSON summary line, show it."""
             script = Path(__file__).with_name('robot_probe.py')
             folder = Path(self.destination.get()).expanduser() / 'robot_probe'
             self.emit('operation', tr('Felmérés fut (kb. 30–60 mp)…'))
@@ -1390,6 +1535,9 @@ class App:
         self.task(work)
 
     def make_2d_map(self):
+        """ "2D map from PCD": run map_from_pcd.py on the chosen PCD file(s) in a thread and show a preview.
+        Uses its own thread (can take minutes) but still sets busy, like task().
+        """
         if self.busy:
             messagebox.showinfo(tr('Folyamatban'), tr('Várd meg az aktuális művelet végét.'))
             return
@@ -1402,6 +1550,7 @@ class App:
         script = Path(__file__).with_name('map_from_pcd.py')
 
         def run():
+            """Background thread: run the converter; the last stdout line is JSON with the output paths."""
             try:
                 r = subprocess.run(
                     ['python3', str(script)] + list(paths),
@@ -1426,6 +1575,7 @@ class App:
         threading.Thread(target=run, daemon=True).start()
 
     def show_map_preview(self, pgm, text):
+        """Window with the new map image (scaled down to <= 800 px) and the converter's report."""
         window = tk.Toplevel(self.root)
         window.title(tr('Térkép-előnézet') + ' • ' + Path(pgm).name)
         try:
@@ -1448,6 +1598,7 @@ class App:
         )
 
     def show_countdown(self, text, cancellable):
+        """Show / update the "stand still" countdown window (Cancel only while it can still be cancelled)."""
         if self.countdown_window is None or not self.countdown_window.winfo_exists():
             window = tk.Toplevel(self.root)
             window.title(tr('Állj meg a kezdőponton'))
@@ -1468,6 +1619,7 @@ class App:
         self.countdown_button.configure(state='normal' if cancellable else 'disabled')
 
     def close_countdown(self):
+        """Close the countdown window if it is open."""
         if self.countdown_window is not None and self.countdown_window.winfo_exists():
             self.countdown_window.destroy()
         self.countdown_window = None
@@ -1486,6 +1638,7 @@ class App:
         self.emit('countdown', tr('FAST-LIO indul. Maradj mozdulatlanul…'), False)
 
     def robot_terminal(self):
+        """Open an interactive ssh shell on the robot with the ROS environment loaded."""
         try:
             ip = self.host()
             # Interactive SSH: if the dedicated key is not set up, SSH asks for
@@ -1500,6 +1653,7 @@ class App:
             messagebox.showerror('SSH', str(ex))
 
     def node(self, ip, name):
+        """Does ROS node `name` answer a ping on the robot?"""
         script = (
             "import rosnode;print('YES' if rosnode.rosnode_ping(%r,max_count=1,verbose=False) else 'NO')"
             % name
@@ -1507,6 +1661,7 @@ class App:
         return self.remote(ip, environment(ip) + pycmd(script), timeout=15).splitlines()[-1] == 'YES'
 
     def master(self, ip):
+        """Is the robot's ROS master reachable? Raises if not (used as a check)."""
         script = (
             "import xmlrpc.client; r=xmlrpc.client.ServerProxy('http://%s:11311').getUri('/tron_control'); assert r[0]==1; print(r[2])"
             % ip
@@ -1514,8 +1669,10 @@ class App:
         self.remote(ip, pycmd(script), timeout=10)
 
     def check(self):
+        """① Check connection: ssh works, the ROS workspace exists, and log the robot clock."""
 
         def work(ip):
+            """Worker thread."""
             self.emit('status', 'connection', tr('… ellenőrzés'))
             out = self.remote(ip, 'date -Iseconds; test -f ' + shlex.quote(SETUP) + ' && echo WORKSPACE_OK')
             if 'WORKSPACE_OK' not in out:
@@ -1526,8 +1683,10 @@ class App:
         self.task(work)
 
     def refresh(self):
+        """ "Refresh status": check ssh, master, the three nodes and whether the main topics publish."""
 
         def work(ip):
+            """Worker thread."""
             self.remote(ip, 'true')
             self.emit('status', 'connection', tr('● SSH elérhető'))
             try:
@@ -1557,6 +1716,13 @@ class App:
         self.task(work)
 
     def start(self, key, clock_checked=False):
+        """② / ③ / ④: start the ROS master, the LiDAR driver or FAST-LIO mapping on the robot.
+
+        Before starting: skip if already running (also when started outside this window); for the
+        LiDAR check the robot clock (offer a sync if it is off); for mapping check clock, disk,
+        memory, sim time and fresh LiDAR data, count down while the robot stands still, and prepare
+        a new recording folder. After starting: wait up to 20 s until the node really answers.
+        """
         if key in self.processes and self.processes[key].poll() is None:
             return
         filename = self.name.get().strip()
@@ -1567,6 +1733,7 @@ class App:
             return
 
         def work(ip):
+            """Worker thread: pre-checks, start the process over ssh, confirm that it runs."""
             self.remote(ip, 'true')
             self.emit('status', 'connection', tr('● SSH elérhető'))
             if key != 'core':
@@ -1583,6 +1750,7 @@ class App:
                 if self.node(ip, target):
                     self.emit('status', key, tr('● már fut (külső)'))
                     return
+            # LiDAR: the robot clock must be right first (FAST-LIO rejects old time stamps).
             if key == 'lidar' and not clock_checked:
                 offset, uncertainty, robot_text = self.robot_clock(ip)
                 if not clock_ok(offset, uncertainty):
@@ -1599,6 +1767,8 @@ class App:
                     self.emit('clock_offer', robot_text, offset)
                     return
                 self.emit('log', tr('Robotóra rendben (eltérés: %.1f s).\n') % offset)
+            # Mapping pre-checks: clock, disk / memory, real (not simulated) time, LiDAR data,
+            # no unsaved earlier recording. Then a countdown while the robot stands still.
             if key == 'mapping':
                 before = time.time()
                 health = json.loads(self.remote(ip, pycmd(PREFLIGHT, ROOT)))
@@ -1630,6 +1800,7 @@ class App:
                 launch = self.remote(ip, pycmd(PREPARE_CHUNKS, ROOT, dest)).strip()
                 self.pending = (ip, dest)
                 self.saved = None
+            # Start the process over ssh with a TTY (Ctrl+C through stdin stops it cleanly later).
             cmd = {
                 'core': 'exec roscore',
                 'lidar': 'exec roslaunch livox_ros_driver2 msg_MID360.launch',
@@ -1652,6 +1823,7 @@ class App:
             self.open_process_terminal(key)
             self.emit('status', key, tr('… indul'))
             threading.Thread(target=self.read_process, args=(key, p), daemon=True).start()
+            # Confirm: up to 20 s for the master / node to answer.
             for _ in range(20):
                 if p.poll() is not None:
                     raise RuntimeError(tr('A folyamat kilépett; részletek a naplóban.'))
@@ -1680,6 +1852,7 @@ class App:
             raise RuntimeError(tr('Az indulás még nincs igazolva. Használd az Állapot frissítése gombot.'))
 
         def guarded(ip):
+            """Always close the countdown window, even if starting failed."""
             try:
                 work(ip)
             finally:
@@ -1689,6 +1862,7 @@ class App:
         self.task(guarded)
 
     def read_process(self, key, p):
+        """Reader thread: copy a process's output to its log file and the main log; report its exit code."""
         while True:
             chunk = p.stdout.read(2048)
             if not chunk:
@@ -1704,6 +1878,7 @@ class App:
         self.emit('status', key, ('○ ' if expected else '! ') + tr('leállt (%s)') % rc)
 
     def stop_mapping(self):
+        """⑥ Stop and save: only for mapping started from this window."""
         p = self.processes.get('mapping')
         if not p or not self.pending:
             messagebox.showinfo(
@@ -1718,6 +1893,9 @@ class App:
         self.task(self.finish_mapping)
 
     def finish_mapping(self, _):
+        """Stop FAST-LIO with Ctrl+C (it writes the PCD when it stops), wait up to 5 min, then move and
+        check the saved PCD part(s) on the robot (FINALIZE_CHUNKS). Never forces a kill.
+        """
         p = self.processes['mapping']
         ip, dest = self.pending
         self.emit('status', 'save', tr('… leállítás / írás'))
@@ -1744,6 +1922,12 @@ class App:
         self.emit('log', tr('Mentve saját néven: ') + dest + tr('\nPCD-ellenőrzés: ') + details + '\n')
 
     def copy_map(self, chosen_override=None, kind="pcd"):
+        """⑦ Copy a recording (PCD map or raw bag folder) from the robot to the Dell, verified.
+
+        Every file goes to a temporary .part file with scp, then size and SHA-256 are compared with
+        the robot's copy before it gets its real name. A recording folder is assembled in a hidden
+        temp folder and appears under its final name only when complete.
+        """
         name = self.name.get().strip()
         chosen = chosen_override or self.saved
         if not chosen:
@@ -1762,6 +1946,8 @@ class App:
         folder = Path(self.destination.get()).expanduser()
 
         def work(ip):
+            """Worker thread: list the files, copy and verify each, then publish the result."""
+            # A recording folder, or a legacy single .pcd file with the same name.
             resolved = self.remote(
                 ip, pycmd("import os,sys; p=sys.argv[1]; print(p if os.path.exists(p) else p+'.pcd')", chosen)
             ).strip()
@@ -1778,6 +1964,7 @@ class App:
                 raise RuntimeError(tr('Már létezik a célfájl: ') + str(final))
             import tempfile, shutil
 
+            # Recording folders are assembled in a hidden temp folder first.
             output = Path(tempfile.mkdtemp(prefix='.tron-copy-', dir=str(folder))) if is_recording else folder
             try:
                 for meta in entries:
@@ -1830,6 +2017,7 @@ class App:
                                 digest.update(block)
                         if digest.hexdigest() != remote_hash:
                             raise RuntimeError(tr('Eltérő SHA-256 ellenőrzőösszeg'))
+                        # Verified: give the file its real name (a hard link, so it appears complete or not at all).
                         os.link(str(tmp), str(dest))
                         tmp.unlink()
                         self.emit('log', tr('Kész, azonos SHA-256: ') + str(dest) + '\n')
@@ -1862,7 +2050,10 @@ class App:
         self.task(work)
 
     def preflight(self):
+        """ "Preflight check": clock difference, free disk / memory, ROS master and LiDAR topics."""
+
         def work(ip):
+            """Worker thread."""
             before = time.time()
             data = json.loads(self.remote(ip, pycmd(PREFLIGHT, ROOT)))
             data['clock_difference_seconds'] = round(data['epoch'] - (before + time.time()) / 2, 2)
@@ -1887,6 +2078,7 @@ class App:
         self.task(work)
 
     def open_pcd(self):
+        """Open saved PCD file(s) in pcl_viewer."""
         import shutil
         from local_tools import viewer_command
 
@@ -1904,6 +2096,7 @@ class App:
             messagebox.showerror('PCL Viewer', str(ex))
 
     def find_sim_launch(self):
+        """Find installed Gazebo launch files in the workspace and let the user pick one by number."""
         from local_tools import gazebo_launch_candidates
         from tkinter import simpledialog
 
@@ -1927,6 +2120,7 @@ class App:
             self.persist()
 
     def pick_sim_launch(self):
+        """Pick a Gazebo launch file with a file dialog."""
         path = filedialog.askopenfilename(
             initialdir=str(Path(self.sim_workspace.get()).expanduser() / 'src'),
             filetypes=[('Gazebo launch', '*.launch')],
@@ -1936,15 +2130,22 @@ class App:
             self.persist()
 
     def training_world(self):
+        """Start the obstacle test world (training.world) without a robot."""
         self.sim_world.set(str(Path(__file__).with_name('training.world')))
         self.start_simulation(False)
 
     def pick_world(self):
+        """Pick a Gazebo world file."""
         path = filedialog.askopenfilename(filetypes=[('Gazebo world', '*.world')])
         if path:
             self.sim_world.set(path)
 
     def start_simulation(self, robot=False, *, wheelfoot=False, campus_heart=False, navigation=False):
+        """Start a local Gazebo simulation (own ROS master, 11321) in its own process group.
+
+        Variants: an empty / chosen world, a TRON1 launch file, WF_TRON1B, or Campus Heart (optionally
+        with A→B navigation and the saved start position). Commands come from local_tools.py.
+        """
         from local_tools import (
             campus_heart_simulation_command,
             simulation_command,
@@ -2011,6 +2212,7 @@ class App:
             messagebox.showerror('Gazebo', str(ex))
 
     def save_campus_start(self):
+        """Save the robot's current Gazebo position as the Campus Heart start (read in a thread)."""
         from local_tools import read_campus_robot_position
 
         process, world = self.sim_process, self.campus_world
@@ -2022,6 +2224,7 @@ class App:
         self.campus_position_pending = True
 
         def capture():
+            """Background thread: read the position from Gazebo and report it as an event."""
             try:
                 point = read_campus_robot_position()
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -2035,6 +2238,7 @@ class App:
         threading.Thread(target=capture, daemon=True).start()
 
     def cancel_campus_navigation(self):
+        """Cancel the Campus Heart navigation goal in the simulation."""
         from local_tools import cancel_campus_navigation
 
         process = self.sim_process
@@ -2043,6 +2247,7 @@ class App:
             return
 
         def send():
+            """Background thread: send the cancel and log the result."""
             try:
                 sent = cancel_campus_navigation()
             except (OSError, subprocess.SubprocessError) as exc:
@@ -2060,6 +2265,7 @@ class App:
         threading.Thread(target=send, daemon=True).start()
 
     def walker_simulation_ready(self):
+        """The walking person needs a running Campus Heart simulation with navigation."""
         process = self.sim_process
         if (
             process is None
@@ -2072,6 +2278,7 @@ class App:
         return True
 
     def run_walker(self, arguments, mode):
+        """Start walker.py with the given arguments in its own process group; mode = "walk" or "park"."""
         from local_tools import walker_command
 
         script = Path(__file__).resolve().with_name('walker.py')
@@ -2086,6 +2293,7 @@ class App:
         self.walker_mode = mode
 
     def start_walker(self):
+        """Start the walking person on the route typed in the fields (validated by local_tools)."""
         from local_tools import walker_arguments
 
         if not self.walker_simulation_ready():
@@ -2143,6 +2351,7 @@ class App:
         return lines[-1].strip() if lines else ''
 
     def stop_simulation(self):
+        """Stop the simulation (Ctrl+C to its whole process group); the status shows "stopping" until it exits."""
         import signal
 
         self.stop_walker()
@@ -2162,6 +2371,7 @@ class App:
         self.emit('log', tr('Szimuláció leállítása kérve.\n'))
 
     def update_simulation_status(self):
+        """Called by pump() every 100 ms: simulation and walker status texts, stop button and progress bar."""
         process = self.sim_process
         exit_code = process.poll() if process is not None else None
         running = process is not None and exit_code is None
@@ -2204,6 +2414,9 @@ class App:
             self.sim_stop_progress.pack_forget()
 
     def start_bag(self):
+        """ "Start raw recording": rosbag of LiDAR + IMU (+ TF, Odometry) on the robot, 1 GiB parts.
+        Checks clock, disk space, an already running recorder and fresh LiDAR data first.
+        """
         if self.processes.get('bag') and self.processes['bag'].poll() is None:
             return
         name = self.name.get().strip()
@@ -2212,6 +2425,7 @@ class App:
             return
 
         def work(ip):
+            """Worker thread: checks, create the folder, start rosbag, confirm that the recorder node runs."""
             if self.bag_pending:
                 raise RuntimeError(tr('Előbb zárd le az előző nyers felvételt.'))
             self.master(ip)
@@ -2269,6 +2483,7 @@ class App:
         self.task(work)
 
     def stop_bag(self):
+        """ "Stop raw recording"."""
         p = self.processes.get('bag')
         if not p or not self.bag_pending:
             return
@@ -2276,6 +2491,7 @@ class App:
         self.task(self.finish_bag)
 
     def finish_bag(self, _):
+        """Stop rosbag with Ctrl+C and validate the closed bag files (VALIDATE_BAGS)."""
         p = self.processes['bag']
         ip, dest = self.bag_pending
         self.expected_stops.add('bag')
@@ -2292,6 +2508,7 @@ class App:
         self.emit('log', tr('Nyers felvétel lezárva: ') + dest + '\n' + info + '\n')
 
     def copy_bag(self):
+        """ "Copy raw recording": the last one, or a folder name typed by the user; verified like ⑦."""
         chosen = self.bag_saved
         if not chosen:
             name = tk.simpledialog.askstring(
@@ -2305,30 +2522,36 @@ class App:
         self.copy_map(chosen_override=chosen, kind='bag')
 
     def choose_folder(self):
+        """Pick the copy destination folder."""
         folder = filedialog.askdirectory()
         if folder:
             self.destination.set(folder)
 
     def choose_rviz(self):
+        """Pick a saved RViz configuration for ⑤."""
         path = filedialog.askopenfilename(filetypes=[(tr('RViz beállítás'), '*.rviz')])
         if path:
             self.rviz_config.set(path)
             self.persist()
 
     def open_folder(self):
+        """Open the map folder in the file manager."""
         folder = Path(self.destination.get()).expanduser()
         folder.mkdir(parents=True, exist_ok=True)
         subprocess.Popen(['xdg-open', str(folder)])
 
     def reset_rviz(self):
+        """Forget the chosen RViz configuration: ⑤ uses the built-in live mapping view again."""
         self.rviz_config.set('')
         self.persist()
         self.emit('log', tr('A következő RViz indítás a TRON1 élő pontfelhőnézetét használja.\n'))
 
     def rviz(self):
+        """⑤ Open RViz on the Dell for live mapping, after checking that a fresh mapped cloud arrives."""
         custom = self.rviz_config.get().strip()
 
         def work(ip):
+            """Worker thread: probe /cloud_registered, prepare the config, start RViz in a terminal."""
             self.master(ip)
             # Verify a new mapped message before opening a mapping-specific view.
             probe = "import rospy,json;from sensor_msgs.msg import PointCloud2;rospy.init_node('tron_rviz_check',anonymous=True,disable_signals=True);m=rospy.wait_for_message('/cloud_registered',PointCloud2,timeout=6);print(json.dumps({'frame':m.header.frame_id}))"
@@ -2406,6 +2629,7 @@ class App:
             pass
 
         def work():
+            """Background thread: stop navigation first, then LiDAR / master, then everything else."""
             try:
                 self.nav.shutdown()
                 for key in ('lidar', 'core'):
@@ -2429,6 +2653,7 @@ class App:
         self.root.after(60000, self.root.destroy)
 
     def shutdown_dialog(self):
+        """ "End session": stop the LiDAR and ROS master started here (not while recording)."""
         if self.busy:
             return
         if any(self.processes.get(k) and self.processes[k].poll() is None for k in ['mapping', 'bag']):
@@ -2440,6 +2665,7 @@ class App:
             return
 
         def work(ip):
+            """Worker thread."""
             for key in ['lidar', 'core']:
                 p = self.processes.get(key)
                 if p and p.poll() is None:
@@ -2454,6 +2680,8 @@ class App:
 
 if __name__ == '__main__':
     import tkinter.simpledialog
+
+    # className must match StartupWMClass in install.sh (taskbar icon grouping).
 
     root = tk.Tk(className='TronControl164')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
