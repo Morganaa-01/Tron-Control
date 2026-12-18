@@ -21,6 +21,9 @@
   rotations, below what a wheel-foot robot reacts to). If the global path 0.7 m ahead lies more
   than 60 deg off the heading, the guard turns the robot IN PLACE (x = 0, |z| = turn_speed) until
   it is within 25 deg. It never adds forward motion.
+  1.6.8: within the last 0.7 m it aims at the goal itself (turn if > 30 deg off, until < 10 deg),
+  Facing the goal it crawls at least at goal_creep: DWA's last-metre crawl (~0.07 m/s) is below the
+  bridge dead band, so the robot used to stop 0.3-0.6 m short until move_base gave up.
 * 1.6.3 - modes: /tron/nav_mode "normal" | "tight" (nav_modes.py) switches margin, front reach,
   front band and arc look-ahead while running (TRON Control "Normál / Szűk" switch).
 * 1.6.3 - back out: when forward motion AND turning have both been blocked for ~backout_wait~ s
@@ -125,6 +128,17 @@ class Guard:
         self.cmd_time = -1e9
         self.blocked = False
         self.turn_speed = rospy.get_param('~turn_speed', 0.4)
+        # 1.6.8 goal approach: within 0.7 m of the goal, turn in place towards it when it is more than
+        # goal_turn_start off (until goal_turn_stop); not within goal_assist_min (the goal tolerance).
+        self.goal_turn_start = math.radians(rospy.get_param('~goal_turn_start_deg', 30.0))
+        self.goal_turn_stop = math.radians(rospy.get_param('~goal_turn_stop_deg', 10.0))
+        self.goal_assist_min = rospy.get_param('~goal_assist_min', 0.22)
+        # DWA slows to a crawl (~0.07 m/s) in the last 0.3-0.6 m; that is below the bridge dead band
+        # (0.12 m/s), so the robot stood still short of the goal until move_base aborted
+        # ("oscillating", Campus Heart V3 sim 2026-12-18). Facing the goal, crawl at goal_creep instead
+        # (the bridge lifts it to the robot's minimum speed); the obstacle checks below still apply.
+        self.goal_creep = rospy.get_param('~goal_creep', 0.15)
+        self.near_goal = False
         self.turning = 0.0  # current assisted turn direction (0 = off)
         self.plan = None
         self.plan_time = -1e9
@@ -252,7 +266,11 @@ class Guard:
         self.plan_time = rospy.get_time()
 
     def heading_error(self):
-        """Angle from the robot heading to the plan point 0.7 m ahead (None if unknown)."""
+        """(angle from the robot heading to the plan point 0.7 m ahead, start, stop threshold), or None.
+
+        Near the goal (less than 0.7 m of path left) the angle is to the goal itself, with the
+        tighter goal_turn_start / goal_turn_stop thresholds (1.6.8).
+        """
         if self.plan is None or len(self.plan) < 2 or rospy.get_time() - self.plan_time > 3.0:
             return None
         try:
@@ -266,12 +284,20 @@ class Guard:
         # Closest path point to the robot, then the first point at least 0.7 m away from it.
         k = int(np.argmin(d))
         ahead = np.nonzero(d[k:] > 0.7)[0]
+        self.near_goal = not len(ahead)
         if not len(ahead):
-            return None  # near the goal: leave it to DWA
+            # 1.6.8: near the goal aim at the goal itself. The TRON1 cannot drive slower than
+            # ~0.3 m/s, so with DWA's turn rates its tightest arc is ~0.6 m wide: a goal 0.3-0.7 m
+            # off to the side was circled until move_base gave up ("oscillating"). Facing it first
+            # lets DWA drive straight in. Inside the goal tolerance the bearing is noise: no assist.
+            tx, ty = self.plan[-1]
+            if math.hypot(tx - x, ty - y) <= self.goal_assist_min:
+                return None
+            bearing = math.atan2(ty - y, tx - x) - yaw
+            return math.atan2(math.sin(bearing), math.cos(bearing)), self.goal_turn_start, self.goal_turn_stop
         tx, ty = self.plan[k + ahead[0]]
-        return math.atan2(
-            math.sin(math.atan2(ty - y, tx - x) - yaw), math.cos(math.atan2(ty - y, tx - x) - yaw)
-        )
+        bearing = math.atan2(ty - y, tx - x) - yaw
+        return math.atan2(math.sin(bearing), math.cos(bearing)), math.radians(60), math.radians(25)
 
     def on_cmd(self, m):
         """Store the newest planner command; tick() treats it as stale after 0.5 s."""
@@ -373,16 +399,19 @@ class Guard:
             out.linear.x = self.cmd.linear.x
             # 2. Turn assist: start turning when the path is > 60 deg off; keep turning until < 25 deg
             #    (hysteresis, so it does not flip between turning and driving).
-            err = self.heading_error()
-            if err is not None and (
-                abs(err) > math.radians(60) or (self.turning and abs(err) > math.radians(25))
-            ):
+            heading = self.heading_error()
+            err, start, stop = heading if heading is not None else (None, 0.0, 0.0)
+            if err is not None and (abs(err) > start or (self.turning and abs(err) > stop)):
                 if not self.turning:
                     self.turning = math.copysign(1.0, err)
                     self.pub_ev.publish(String('TURN in place %.0f deg' % math.degrees(err)))
                 out.linear.x, out.angular.z = 0.0, self.turning * self.turn_speed
             else:
                 self.turning = 0.0
+                # 2b. Goal approach: facing the goal (within goal_turn_start) and outside the goal
+                #     tolerance, never crawl slower than goal_creep (see __init__).
+                if err is not None and self.near_goal and out.linear.x >= 0.0:
+                    out.linear.x = max(out.linear.x, self.goal_creep)
             # 3. Forward check. last_obstacle makes the stop "sticky": forward stays 0 until the box has
             #    been clear for clear_s (release hysteresis, no stop/go pulses into an obstacle).
             if out.linear.x > 0 and self.obstacle_ahead(out.linear.x, out.angular.z):

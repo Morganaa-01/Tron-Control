@@ -44,7 +44,7 @@ class Bilingual(unittest.TestCase):
         self.assertIn("other=(title2, text2)", src)
 
 
-# The version check moved to test_167.py (one version test, for the current release).
+# The version check moved to test_168.py (one version test, for the current release).
 
 
 if __name__ == '__main__':

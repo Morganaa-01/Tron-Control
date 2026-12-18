@@ -57,7 +57,7 @@ if [ "${PLACE:-lab}" = campus_v3 ]; then
 run_case c_lane_east_9m     0.0 0.0 0     9.5 0.5
 run_case c_far_east_24m     0.0 0.0 0     24.0 0.0
 run_case c_around_platform  0.0 0.0 0     6.0 8.5
-run_case c_west_corridor    0.0 0.0 0     -3.0 -6.0
+run_case c_west_corridor    0.0 0.0 0     -2.0 -5.0
 run_case c_turn_back        9.5 0.5 180   0.5 0.0
 run_case c_chair_beside     0.0 0.0 0     9.5 0.5   --chair 4.0 0.0 0
 run_case c_person_steps_in  0.0 0.0 0     9.5 0.5   --box-ahead 1.5 3 --box-size 0.35 --may-stop

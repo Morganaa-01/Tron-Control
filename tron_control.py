@@ -44,7 +44,7 @@ from tkinter import ttk, messagebox, filedialog
 # ---------------------------------------------------------------------------------------------------
 # 1. Version and timing
 # ---------------------------------------------------------------------------------------------------
-APP_VERSION = '1.6.7'
+APP_VERSION = '1.6.8'
 RELEASE_DATE = '2026-12-17'
 CLOCK_LIMIT = 5.0  # seconds; FAST-LIO and the raw recorder refuse larger offsets
 STILL_SECONDS = 5  # robot stands still at the start point before FAST-LIO starts
@@ -1312,6 +1312,16 @@ class App:
                 try:
                     alive = self.node(ip, node)
                 except Exception:
+                    # 1.6.8: a second "stop all" after everything had stopped reported this as an error
+                    # (2026-12-18). If the master is down and no ROS process runs, there is nothing to stop.
+                    if self.robot_ros_stopped(ip):
+                        self.stop_simulation()
+                        self.emit(
+                            'log',
+                            'A roboton már minden le van állítva (nincs ROS központ és ROS folyamat). / '
+                            'Everything on the robot is already stopped (no ROS master, no ROS process).\n',
+                        )
+                        return
                     raise RuntimeError('Cannot verify robot state; sensors/master were not stopped.')
                 if alive:
                     raise RuntimeError('External recording still active: ' + node)
@@ -1659,6 +1669,21 @@ class App:
             % name
         )
         return self.remote(ip, environment(ip) + pycmd(script), timeout=15).splitlines()[-1] == 'YES'
+
+    def robot_ros_stopped(self, ip):
+        """True only if the robot's ROS master is down AND no ROS / LiDAR / mapping process runs there."""
+        try:
+            self.master(ip)
+            return False  # master answers: the normal checks apply
+        except Exception:
+            pass
+        try:
+            out = self.remote(
+                ip, "pgrep -f '[r]osmaster|[r]oslaunch|[l]aserMapping|[l]ivox|[t]ron_control_recorder|[r]osbag' || echo NONE", timeout=10
+            )
+        except Exception:
+            return False  # cannot tell: fail closed
+        return out.strip().splitlines()[-1:] == ['NONE']
 
     def master(self, ip):
         """Is the robot's ROS master reachable? Raises if not (used as a check)."""
@@ -2683,7 +2708,7 @@ if __name__ == '__main__':
 
     # className must match StartupWMClass in install.sh (taskbar icon grouping).
 
-    root = tk.Tk(className='TronControl167')
+    root = tk.Tk(className='TronControl168')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
     if icon_path.is_file():
         icon = tk.PhotoImage(master=root, file=str(icon_path))

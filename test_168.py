@@ -1,4 +1,4 @@
-"""1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
+"""1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
 
 Carried over from the 1.6.5 clean-up, these tests guard what can be checked automatically:
   * the version number is the same everywhere,
@@ -30,13 +30,13 @@ DOCUMENTED = [
 
 class Version(unittest.TestCase):
     def test_version_everywhere(self):
-        self.assertIn('<version>1.6.7</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
+        self.assertIn('<version>1.6.8</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
         install = (HERE / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('tron-control-1.6.7', install)
-        self.assertIn('StartupWMClass=TronControl167', install)
+        self.assertIn('tron-control-1.6.8', install)
+        self.assertIn('StartupWMClass=TronControl168', install)
         app = (HERE / 'tron_control.py').read_text(encoding='utf-8')
-        self.assertIn("APP_VERSION = '1.6.7'", app)
-        self.assertIn("className='TronControl167'", app)
+        self.assertIn("APP_VERSION = '1.6.8'", app)
+        self.assertIn("className='TronControl168'", app)
 
 
 class Documented(unittest.TestCase):
@@ -160,6 +160,45 @@ class GreenVirtualWalls(unittest.TestCase):
             world = Path(d, 'plain.world')
             world.write_text('<sdf version="1.6"><world name="w"/></sdf>', encoding='utf-8')
             self.assertEqual(local_tools.green_virtual_walls(world, Path(d)), world)
+
+
+class StopAllWhenAlreadyStopped(unittest.TestCase):
+    """1.6.8: "stop all" after everything stopped must not report a false error, but must fail closed."""
+
+    def setUp(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location('control168', HERE / 'tron_control.py')
+        self.control = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.control)
+
+    def fake(self, master_up, remote_out=None, remote_fails=False):
+        class Fake:
+            def master(self, ip):
+                if not master_up:
+                    raise RuntimeError('down')
+
+            def remote(self, ip, cmd, timeout=None):
+                if remote_fails:
+                    raise RuntimeError('ssh failed')
+                return remote_out
+
+        return Fake()
+
+    def check(self, *args, **kwargs):
+        return self.control.App.robot_ros_stopped(self.fake(*args, **kwargs), '10.192.1.3')
+
+    def test_master_down_and_no_process_means_stopped(self):
+        self.assertTrue(self.check(False, 'NONE\n'))
+
+    def test_master_up_is_not_stopped(self):
+        self.assertFalse(self.check(True, 'NONE\n'))
+
+    def test_a_process_still_running_is_not_stopped(self):
+        self.assertFalse(self.check(False, '1234\n'))
+
+    def test_ssh_failure_fails_closed(self):
+        self.assertFalse(self.check(False, remote_fails=True))
 
 
 if __name__ == '__main__':

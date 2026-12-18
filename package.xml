@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="2">
   <name>tron_control_campus</name>
-  <version>1.6.7</version>
+  <version>1.6.8</version>
   <description>TRON Control Campus Heart Gazebo navigation experiment.</description>
   <maintainer email="robotics@example.invalid">TRON Control</maintainer>
   <license>Proprietary</license>
