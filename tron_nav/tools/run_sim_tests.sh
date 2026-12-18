@@ -25,6 +25,7 @@ run_case() {   # name, start x y yaw, goal x y, [extra sim_scenario.py args...]
   kill -INT $l; sleep 3; kill $core; sleep 2
 }
 
+if [ "${PLACE:-lab}" = lab ]; then
 # Lab (lab_1215V3, start = map origin). Free: start area, corridor along the top wall (y 0.2..0.8)
 # to x 5.5, then the open area up-right. Pass = no collision, >= 0.10 m gap between the real body
 # and anything, and SUCCEEDED (--may-stop: stopping in front of the obstacle is the right answer).
@@ -47,6 +48,21 @@ run_case slalom_tight       4.4 1.3 0     7.8 2.0   --boxes $SLALOM --mode tight
 # niche: drive in (a box ahead, boxes on both sides, ~0.8 m wide), then a goal behind: turning is
 # blocked, so it has to back out first.
 run_case backout_niche      0.8 0.3 0     2.0 0.3   --boxes 2.7 0.3 0.3  2.15 0.8 0.2  2.15 -0.2 0.2 --then-goal 0.3 0.0 --mode tight --min-clear 0.08
+fi
+if [ "${PLACE:-lab}" = campus_v3 ]; then
+# 1.6.7: Campus Heart V3 (real map Campus_heartV3, start = map origin, x = start heading).
+# Open lane y -0.7..1.5 between the platform (y > 2.2) and the long block (y < -1) up to x ~10,
+# then the open east part (x 18..28), the west corridor (x -5..-1, y -8..-4), the north side of
+# the platform (y 7..9.5). x > 29.5 is outside the virtual walls.
+run_case c_lane_east_9m     0.0 0.0 0     9.5 0.5
+run_case c_far_east_24m     0.0 0.0 0     24.0 0.0
+run_case c_around_platform  0.0 0.0 0     6.0 8.5
+run_case c_west_corridor    0.0 0.0 0     -3.0 -6.0
+run_case c_turn_back        9.5 0.5 180   0.5 0.0
+run_case c_chair_beside     0.0 0.0 0     9.5 0.5   --chair 4.0 0.0 0
+run_case c_person_steps_in  0.0 0.0 0     9.5 0.5   --box-ahead 1.5 3 --box-size 0.35 --may-stop
+run_case c_goal_in_keepout  0.0 0.0 0     35.0 0.0  --may-stop
+fi
 echo "results: $OUT/sim_results.jsonl"
 python3 - "$OUT/sim_results.jsonl" <<'PY'
 import json, sys
