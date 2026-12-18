@@ -1,4 +1,4 @@
-"""1.6.6: animated walking person + green virtual walls in the Campus Heart Gazebo world.
+"""1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
 
 Carried over from the 1.6.5 clean-up, these tests guard what can be checked automatically:
   * the version number is the same everywhere,
@@ -30,13 +30,13 @@ DOCUMENTED = [
 
 class Version(unittest.TestCase):
     def test_version_everywhere(self):
-        self.assertIn('<version>1.6.6</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
+        self.assertIn('<version>1.6.7</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
         install = (HERE / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('tron-control-1.6.6', install)
-        self.assertIn('StartupWMClass=TronControl166', install)
+        self.assertIn('tron-control-1.6.7', install)
+        self.assertIn('StartupWMClass=TronControl167', install)
         app = (HERE / 'tron_control.py').read_text(encoding='utf-8')
-        self.assertIn("APP_VERSION = '1.6.6'", app)
-        self.assertIn("className='TronControl166'", app)
+        self.assertIn("APP_VERSION = '1.6.7'", app)
+        self.assertIn("className='TronControl167'", app)
 
 
 class Documented(unittest.TestCase):

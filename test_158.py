@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 class Places(unittest.TestCase):
     def test_both_places_complete(self):
         places = {p['id']: p for p in nav_panel.list_places()}
-        self.assertEqual(set(places), {'lab', 'campus'})
+        self.assertEqual(set(places), {'lab', 'campus', 'campus_v3'})
         for p in places.values():
             folder = Path(p['folder'])
             for name in ('map.yaml', 'nav.yaml', 'keepout.yaml'):
@@ -33,6 +33,7 @@ class Places(unittest.TestCase):
         places = {p['id']: p for p in nav_panel.list_places()}
         self.assertTrue(places['lab']['real_robot'])
         self.assertFalse(places['campus']['real_robot'])
+        self.assertTrue(places['campus_v3']['real_robot'])  # 1.6.7: real Campus Heart map
 
     def test_launch_files_take_place(self):
         for name in ('tron_nav.launch', 'tron_localize.launch', 'tron_sim.launch'):

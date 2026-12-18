@@ -1,7 +1,7 @@
 # CLAUDE.md – TRON1 autonomous navigation (TRON Control)
 
 Start here, then read **docs/HANDOFF.md** (full state, versions, procedures, open problems) and the
-newest `docs/NOTES_*_lab.md`. Current version: **TRON Control 1.6.6** (branch `tron-control-1.6.6`).
+newest `docs/NOTES_*_lab.md`. Current version: **TRON Control 1.6.7** (branch `tron-control-1.6.7`).
 Code map: **docs/CODE_GUIDE.md**.
 
 ## Who / how to talk
@@ -39,5 +39,5 @@ able to run the demo **without Claude**, using the TRON Control GUI on the Dell 
   `CASES="a b"` runs only some cases, `PLACE=lab` default).
 - No floor tape or lab-only tricks: everything must also work on campus (Morgana, 2026-12-15).
 - UI texts: Hungarian AND English (TEXTS_EN in nav_panel.py, TRANSLATIONS in tron_control.py) for every new text (Morgana, 2026-12-16).
-- Code comments/docstrings in English; every def/class has a docstring (`test_166.py` checks it).
+- Code comments/docstrings in English; every def/class has a docstring (`test_167.py` checks it).
 - The robot keeps a gap (≥ ~0.10 m real body ↔ obstacle); prefer stopping over squeezing past.

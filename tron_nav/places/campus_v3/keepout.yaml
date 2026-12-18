@@ -1,0 +1,19 @@
+# Virtual walls for Campus_heartV3 (real TRON1 mapping run 2026-12-18 13:40-13:44, 5 cm).
+# Metres, map frame; (0, 0) = start of the mapping run, x = start heading.
+# FIRST ESTIMATE from the 2D map: the allowed area lies just OUTSIDE the real walls of the
+# atrium and the west corridor, so the real walls stay the boundary there. It is cut off
+# at x = 29.5 (east: tables, only seen from far away) and along the north wall (y ~ 10.5:
+# north corridors only seen from far away). CHECK IN RVIZ, then rebuild:
+#   python3 tools/make_nav_map.py places/campus_v3/map_solid.yaml places/campus_v3/keepout.yaml places/campus_v3/nav --wall-width 0.2
+area:
+  - [-6.6, -8.9]
+  - [0.45, -8.9]
+  - [0.45, -4.45]
+  - [29.5, -3.75]
+  - [29.5, 11.0]
+  - [1.0, 10.7]
+  - [-6.6, 11.2]
+# extra wall segments, e.g. a door: - [[x1, y1], [x2, y2]]
+walls: []
+# forbidden zones inside the area, e.g. a table: - [[x, y], [x, y], [x, y]]
+zones: []

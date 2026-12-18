@@ -1,0 +1,9 @@
+# Place package: everything that differs between places. The navigation code is shared.
+name: Campus Heart V3
+description: Campus Heart atrium, real TRON1 map Campus_heartV3 (2026-12-18 13:40, ~4 min, 5 cm). People trails erased from the nav map; localization map = outline only.
+map: map.yaml          # localization map (outline: occupied cells next to free floor)
+nav_map: nav.yaml      # planning map (map_solid.yaml with the people trails erased, free floor closed + virtual walls from keepout.yaml)
+keepout: keepout.yaml
+start: [0.0, 0.0, 0.0] # x, y (m), heading (deg): where the Campus_heartV3 mapping run started
+fence: 3.0             # m, bridge geofence from where motion was enabled
+real_robot: true       # map comes from the real robot's LiDAR; keepout is a first estimate, not yet driven
