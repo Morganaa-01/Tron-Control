@@ -157,14 +157,14 @@ TEXTS_EN = {
     'Roboton visszamaradt navigáció: ': 'Navigation left on the robot: ',
     'Roboton visszamaradt navigáció: nincs': 'Navigation left on the robot: none',
     'a robot ellenőrzése nem sikerült: ': 'could not check the robot: ',
-    'kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.': 'fence: the robot went too far, motion locked. New goal or ⑤ again.',
+    'kerítés: a robot túl messzire ment az indulási ponttól, mozgás lezárva. Új cél vagy ⑤ újra.': 'fence: the robot went too far from where it started, motion locked. New goal or ⑤ again.',
     'kerítés – lezárva': 'fence – locked',
     'A robot magától gurul (elmászott a nullpont): ÁLLJ, ültesd le, zero kalibráció, állítsd fel újra.': 'The robot rolls by itself (zero drifted): STOP, sit it down, zero calibration, stand it up again.',
     'gurul – kalibráld': 'rolling – recalibrate',
     'Rögzítés (rosbag, max 500 MB): ': 'Recording (rosbag, max 500 MB): ',
     'A robot gyorsabban mozog, mint amit a navigáció küld (távirányító vagy saját mozgás): cél törölve, mozgás lezárva. Új céllal folytatható.': 'The robot moves faster than navigation commands (remote control or by itself): goal cancelled, motion locked. A new goal continues.',
     'idegen mozgás – lezárva': 'foreign motion – locked',
-    'kerítés: célonként, cél + 1,5 m, max 8 m': 'fence: per goal, goal + 1.5 m, max 8 m',
+    'kerítés: célonként, cél + %(margin)g m, max %(max)g m': 'fence: per goal, goal + %(margin)g m, max %(max)g m',
     'Akadályfigyelő: ': 'Obstacle guard: ',
     '① Frissítés': '① Update',
     '② Navigáció': '② Navigation',
@@ -195,7 +195,7 @@ TEXTS_EN = {
     'Magától gurul': 'Rolling by itself',
     'A robot gurul, pedig nem kap parancsot (elmászott a nullpont). ÁLLJ, ültesd le, zero kalibráció (L1+R1), állítsd fel újra.': 'The robot rolls without a command (zero drifted). STOP, sit it down, zero calibration (L1+R1), stand it up again.',
     'Kerítés': 'Fence',
-    'A robot túl messzire ment a céltól, a mozgás lezárva. Adj új célt, vagy nyomd újra az ⑤-öt.': 'The robot went too far from the goal, motion locked. Give a new goal or press ⑤ again.',
+    'A robot túl messzire ment attól a ponttól, ahol a célt kapta (kerítés), a mozgás lezárva. Adj közelebbi célt, vagy nyomd újra az ⑤-öt.': 'The robot went too far from where it got the goal (fence), motion locked. Give a closer goal or press ⑤ again.',
     'A mód nem váltott': 'Mode not changed',
     'A Normál/Szűk mód váltása nem sikerült: %(msg)s. Fut a navigáció (②)?': 'Switching Normal/Tight mode failed: %(msg)s. Is navigation (②) running?',
     'Navigációs mód:': 'Navigation mode:',
@@ -267,9 +267,18 @@ def robot_nav_command(place_id, mode='normal'):
     return cmd
 
 
-def robot_bridge_command(fence):
-    """Shell command (run on the robot) that starts the safe bridge with this fence radius (m)."""
-    return 'FENCE=' + shlex.quote('%g' % float(fence)) + ' bash ' + ROBOT_NAV + '/tools/start_bridge.sh'
+def robot_bridge_command(fence, fence_max=8.0, fence_margin=1.5):
+    """Shell command (run on the robot) that starts the safe bridge with this fence (m).
+
+    fence = radius before the first goal; every goal moves the centre to the robot with radius goal
+    distance + fence_margin, at most fence_max (place.yaml; the bridge caps them at 40 m / 8 m).
+    """
+    return (
+        'FENCE=' + shlex.quote('%g' % float(fence))
+        + ' FENCE_MAX=' + shlex.quote('%g' % float(fence_max))
+        + ' FENCE_MARGIN=' + shlex.quote('%g' % float(fence_margin))
+        + ' bash ' + ROBOT_NAV + '/tools/start_bridge.sh'
+    )
 
 
 def start_pose_command(place):
@@ -430,7 +439,7 @@ NOTICES = {
     'fence': (
         'error',
         'Kerítés',
-        'A robot túl messzire ment a céltól, a mozgás lezárva. Adj új célt, vagy nyomd újra az ⑤-öt.',
+        'A robot túl messzire ment attól a ponttól, ahol a célt kapta (kerítés), a mozgás lezárva. Adj közelebbi célt, vagy nyomd újra az ⑤-öt.',
     ),
     'mode_fail': (
         'error',
@@ -1476,12 +1485,20 @@ class NavPanel:
         ip = self.app.host()
         self.bridge_log_pos = 0
         self.spawn_logged(
-            'bridge', self.app.ssh_args(ip, robot_bridge_command(place.get('fence', 3.0)), tty=True)
+            'bridge',
+            self.app.ssh_args(
+                ip,
+                robot_bridge_command(
+                    place.get('fence', 3.0), place.get('fence_max', 8.0), place.get('fence_margin', 1.5)
+                ),
+                tty=True,
+            ),
         )
         self.vars['motion'].set(
             self.t('ENGEDÉLYEZVE')
             + '  (max 0,3 m/s; '
-            + self.t('kerítés: célonként, cél + 1,5 m, max 8 m')
+            + self.t('kerítés: célonként, cél + %(margin)g m, max %(max)g m')
+            % {'margin': place.get('fence_margin', 1.5), 'max': place.get('fence_max', 8.0)}
             + ')'
         )
         self.set_step('motion', '● ' + self.t('ENGEDÉLYEZVE'))
@@ -1519,7 +1536,7 @@ class NavPanel:
             if 'FENCE' in line:
                 self.log(
                     'HIBA – '
-                    + self.t('kerítés: a robot túl messzire ment, mozgás lezárva. Új cél vagy ⑤ újra.')
+                    + self.t('kerítés: a robot túl messzire ment az indulási ponttól, mozgás lezárva. Új cél vagy ⑤ újra.')
                 )
                 self.set_step('motion', '! ' + self.t('kerítés – lezárva'), log=False)
             elif 'FOREIGN MOTION' in line:

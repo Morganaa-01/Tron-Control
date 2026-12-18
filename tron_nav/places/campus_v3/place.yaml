@@ -6,4 +6,8 @@ nav_map: nav.yaml      # planning map (map_solid.yaml with the people trails era
 keepout: keepout.yaml
 start: [0.0, 0.0, 0.0] # x, y (m), heading (deg): where the Campus_heartV3 mapping run started
 fence: 3.0             # m, bridge geofence from where motion was enabled
+# 1.6.9 (Morgana): one goal across the whole atrium, with detours when a way is blocked.
+# Per goal the fence radius = goal distance + fence_margin, at most fence_max (lab: 1.5 / 8).
+fence_margin: 8.0      # m, room for a detour around the platform
+fence_max: 40.0        # m, larger than the whole map (the virtual walls keep the robot inside)
 real_robot: true       # map comes from the real robot's LiDAR; keepout is a first estimate, not yet driven

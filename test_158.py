@@ -50,7 +50,12 @@ class Commands(unittest.TestCase):
         )
         self.assertIn("'place:=x;rm -rf'", nav_panel.robot_nav_command('x;rm -rf'))
         self.assertEqual(
-            nav_panel.robot_bridge_command(3.0), 'FENCE=3 bash ~/tron_ws/tron_nav/tools/start_bridge.sh'
+            nav_panel.robot_bridge_command(3.0),
+            'FENCE=3 FENCE_MAX=8 FENCE_MARGIN=1.5 bash ~/tron_ws/tron_nav/tools/start_bridge.sh',
+        )
+        self.assertEqual(  # 1.6.9: Campus Heart V3 place values
+            nav_panel.robot_bridge_command(3.0, 40, 8),
+            'FENCE=3 FENCE_MAX=40 FENCE_MARGIN=8 bash ~/tron_ws/tron_nav/tools/start_bridge.sh',
         )
         with self.assertRaises(ValueError):
             nav_panel.robot_bridge_command('3; reboot')

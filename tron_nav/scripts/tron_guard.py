@@ -138,6 +138,8 @@ class Guard:
         # ("oscillating", Campus Heart V3 sim 2026-12-18). Facing the goal, crawl at goal_creep instead
         # (the bridge lifts it to the robot's minimum speed); the obstacle checks below still apply.
         self.goal_creep = rospy.get_param('~goal_creep', 0.15)
+        # Smallest DWA forward command that counts as 'wants to go forward' for the path creep (2c).
+        self.creep_min = rospy.get_param('~creep_min', 0.02)
         self.near_goal = False
         self.turning = 0.0  # current assisted turn direction (0 = off)
         self.plan = None
@@ -248,13 +250,14 @@ class Guard:
 
     def blind_points(self):
         """Remembered points that are now in the LiDAR blind zone (body frame)."""
-        if not len(self.mem):
+        mem = self.mem  # local copy: the scan callback replaces self.mem from another thread
+        if not len(mem):
             return np.zeros((0, 2))
         pose = self.body_in_odom()
         if pose is None:
             return np.zeros((0, 2))
         x, y, th = pose
-        dx, dy = self.mem[:, 0] - x, self.mem[:, 1] - y
+        dx, dy = mem[:, 0] - x, mem[:, 1] - y
         c, s_ = math.cos(th), math.sin(th)
         bx, by = c * dx + s_ * dy, -s_ * dx + c * dy
         sel = np.hypot(bx, by) < self.blind
@@ -401,7 +404,11 @@ class Guard:
             #    (hysteresis, so it does not flip between turning and driving).
             heading = self.heading_error()
             err, start, stop = heading if heading is not None else (None, 0.0, 0.0)
-            if err is not None and (abs(err) > start or (self.turning and abs(err) > stop)):
+            # 1.6.9: also turn in place when the path is between the stop and start angles and DWA
+            # only crawls (below goal_creep): such a crawl is below the bridge deadband, so the robot
+            # would stand still while DWA waits for it to turn (blocked-path detour sim, 2026-12-18).
+            slow = 0.0 <= out.linear.x < self.goal_creep
+            if err is not None and (abs(err) > start or (abs(err) > stop and (self.turning or slow))):
                 if not self.turning:
                     self.turning = math.copysign(1.0, err)
                     self.pub_ev.publish(String('TURN in place %.0f deg' % math.degrees(err)))
@@ -411,6 +418,13 @@ class Guard:
                 # 2b. Goal approach: facing the goal (within goal_turn_start) and outside the goal
                 #     tolerance, never crawl slower than goal_creep (see __init__).
                 if err is not None and self.near_goal and out.linear.x >= 0.0:
+                    out.linear.x = max(out.linear.x, self.goal_creep)
+                # 2c. Path creep (1.6.9): mid-path, DWA sometimes asks for a slow forward crawl
+                #     (~0.07 m/s) that is below the bridge deadband, so the robot stands still for
+                #     minutes (blocked-path detour sim, 2026-12-18). If DWA wants to go forward and
+                #     the path ahead is within the turn-stop angle, crawl at goal_creep instead.
+                #     The obstacle check below still applies.
+                elif err is not None and abs(err) < stop and out.linear.x > self.creep_min:
                     out.linear.x = max(out.linear.x, self.goal_creep)
             # 3. Forward check. last_obstacle makes the stop "sticky": forward stays 0 until the box has
             #    been clear for clear_s (release hysteresis, no stop/go pulses into an obstacle).

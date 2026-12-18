@@ -1,4 +1,4 @@
-"""1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
+"""1.6.9: per-place fence (Campus Heart V3: one goal across the atrium). 1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
 
 Carried over from the 1.6.5 clean-up, these tests guard what can be checked automatically:
   * the version number is the same everywhere,
@@ -30,13 +30,13 @@ DOCUMENTED = [
 
 class Version(unittest.TestCase):
     def test_version_everywhere(self):
-        self.assertIn('<version>1.6.8</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
+        self.assertIn('<version>1.6.9</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
         install = (HERE / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('tron-control-1.6.8', install)
-        self.assertIn('StartupWMClass=TronControl168', install)
+        self.assertIn('tron-control-1.6.9', install)
+        self.assertIn('StartupWMClass=TronControl169', install)
         app = (HERE / 'tron_control.py').read_text(encoding='utf-8')
-        self.assertIn("APP_VERSION = '1.6.8'", app)
-        self.assertIn("className='TronControl168'", app)
+        self.assertIn("APP_VERSION = '1.6.9'", app)
+        self.assertIn("className='TronControl169'", app)
 
 
 class Documented(unittest.TestCase):
@@ -65,7 +65,8 @@ class SafetyLimitsUnchanged(unittest.TestCase):
             'args.max_x = min(abs(args.max_x), 0.5)',
             'args.max_z = min(abs(args.max_z), 1.0)',
             'args.timeout = min(max(args.timeout, 0.1), 1.0)',
-            'args.fence_max = min(max(args.fence_max, args.fence), 15.0)',
+            'args.fence_max = min(max(args.fence_max, args.fence), 40.0)',  # 1.6.9 (Morgana)
+            'args.fence_margin = min(max(args.fence_margin, 0.5), 8.0)',
             'STATUS_MAX_AGE = 1.0',
             'FOREIGN_SPEED = 0.40',
         ):
@@ -75,7 +76,8 @@ class SafetyLimitsUnchanged(unittest.TestCase):
         src = (HERE / 'tron_nav/tools/start_bridge.sh').read_text(encoding='utf-8')
         self.assertIn('--max-x ${MAX_X:-0.3}', src)
         self.assertIn(
-            '--fence ${FENCE:-3} --fence-per-goal --fence-max ${FENCE_MAX:-8} --require-localized', src
+            '--fence ${FENCE:-3} --fence-per-goal --fence-max ${FENCE_MAX:-8} --fence-margin ${FENCE_MARGIN:-1.5} --require-localized',
+            src,
         )
 
 

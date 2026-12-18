@@ -710,7 +710,7 @@ def main(argv=None):
     """Parse options, apply hard ceilings, run the chosen mode, and always send zero at the end.
 
     The hard ceilings below protect against a typo on the command line: whatever is passed,
-    the bridge never goes above 0.5 m/s, 1.0 rad/s, a 1 s watchdog or a 15 m fence.
+    the bridge never goes above 0.5 m/s, 1.0 rad/s, a 1 s watchdog or a 40 m fence.
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('mode', choices=['ros', 'pulse', 'listen'], nargs='?', default='ros')
@@ -779,8 +779,11 @@ def main(argv=None):
     args.deadband_z = min(abs(args.deadband_z), 0.1)
     args.min_z = min(abs(args.min_z), args.max_z)
     args.fence = max(0.0, args.fence)
-    args.fence_max = min(max(args.fence_max, args.fence), 15.0)
-    args.fence_margin = min(max(args.fence_margin, 0.5), 3.0)
+    # 1.6.9 (Morgana, 2026-12-18): one goal across the whole Campus Heart, with detours around a
+    # blocked way -> ceilings 40 m / margin 8 m. The place decides (place.yaml fence_max/fence_margin);
+    # the lab keeps 8 m / 1.5 m. Virtual walls, localization gate, guard and speed limits are unchanged.
+    args.fence_max = min(max(args.fence_max, args.fence), 40.0)
+    args.fence_margin = min(max(args.fence_margin, 0.5), 8.0)
     if args.fence > 0:
         args.odom = True
     args.rate = min(max(args.rate, 30.0), 50.0)  # LimX SDK guide 5.5.3.1: request_twist at >= 30 Hz

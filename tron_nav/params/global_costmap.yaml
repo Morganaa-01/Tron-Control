@@ -15,3 +15,11 @@ global_costmap:
     map_topic: /map
     subscribe_to_updates: true
     track_unknown_space: true     # unknown stays unknown -> GlobalPlanner allow_unknown:false never plans through gaps
+  # 1.6.9: obstacles that the global planner has seen are cleared only by rays inside the marking
+  # range (3.0 m), not out to 3.5 m. With 3.5 m a blocked passage was "forgotten" as soon as the robot
+  # turned away from it, the plan flipped back to the blocked way, and the robot turned back and forth
+  # in front of it for minutes (blocked-path detour sim, 2026-12-18). A removed obstacle is still
+  # cleared when the robot comes within 3 m of it again.
+  obstacle_layer:
+    scan:
+      raytrace_range: 3.0

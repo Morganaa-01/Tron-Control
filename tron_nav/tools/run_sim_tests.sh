@@ -62,6 +62,10 @@ run_case c_turn_back        9.5 0.5 180   0.5 0.0
 run_case c_chair_beside     0.0 0.0 0     9.5 0.5   --chair 4.0 0.0 0
 run_case c_person_steps_in  0.0 0.0 0     9.5 0.5   --box-ahead 1.5 3 --box-size 0.35 --may-stop
 run_case c_goal_in_keepout  0.0 0.0 0     35.0 0.0  --may-stop
+# 1.6.9: one goal across the atrium with the direct lane blocked (a row of boxes at x = 6 from the
+# long block to the platform): it must find the way round the north side of the platform.
+BLOCK="6.0 -0.75 0.5  6.0 -0.25 0.5  6.0 0.25 0.5  6.0 0.75 0.5  6.0 1.25 0.5  6.0 1.75 0.5"
+run_case c_blocked_detour   0.0 0.0 0     24.0 0.0  --boxes $BLOCK --timeout 330
 fi
 echo "results: $OUT/sim_results.jsonl"
 python3 - "$OUT/sim_results.jsonl" <<'PY'
