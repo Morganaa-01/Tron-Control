@@ -92,10 +92,13 @@ Próbák a Gazebóban (ebben a sorrendben)
 2. Szabad A→B út, majd stabil megállás B-ben.
 3. Menet közben tegyél egy széket (vagy dobozt) az útvonalra: az
    útvonal az RViz-ben megváltozik, a robot kikerüli.
-4. Mozgass egy hengert (ember) keresztben a robot előtt: a robot fékez
+4. Sétáltass egy embert keresztben a robot előtt: a robot fékez
    vagy kitér, utána folytatja.
 5. Zárd el teljesen az átjárót: ha van más út, azon megy; ha nincs,
    „stopped: no free path…” felirattal megáll.
+Virtuális falak: 1.6.6-tól a Gazebóban zöldek (korábban pirosak). A program
+a világfájl egy másolatát tölti be, amelyben csak a falak színe más; az
+eredeti fájl, a térkép és amit a lidar lát, változatlan.
 A Gazebo Insert fülén lévő tárgyaknak ütközési geometriával kell
 rendelkezniük, különben a lidar nem látja őket.
 
@@ -105,7 +108,13 @@ A felesleges akadályt húzd a pálya szélére, vagy indítsd újra a
 szimulációt: újraindításkor minden berakott tárgy eltűnik.
 
 Sétáló ember
-Egy 1,7 m magas narancssárga henger oda-vissza sétál két pont között.
+1.6.6-tól egy animált, lépkedő ember sétál oda-vissza két pont között,
+mindig a haladási irányba nézve. Megállításkor lábai is megállnak.
+A lidarok egy vele együtt mozgó, láthatatlan 1,7 m magas, 44 cm széles
+hengert látnak (ugyanazt, mint korábban), így az akadályérzékelés nem
+változott. Ha az animációs bővítmény telepítéskor nem fordult le
+(libtron_walker_actor.so hiányzik), a régi narancssárga henger jelenik
+meg helyette.
 A térkép alapján csak a szabad padlón jár (35 cm-re a falaktól és a
 lelátótól).
 TRON Control, Szimuláció fül, „Sétáló ember útvonala” sor (futó A→B

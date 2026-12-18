@@ -78,6 +78,44 @@ def wheelfoot_simulation_command(workspace, *, launch=None, models=None, navigat
     )
 
 
+# 1.6.6: the professor asked for green virtual walls in Gazebo (they were red).
+# Bright, slightly glowing green so they stand out from the green campus scan surface.
+VIRTUAL_WALL_PREFIX = 'virtual_wall'
+VIRTUAL_WALL_COLOUR = {
+    'ambient': '0.0 0.85 0.15 1',
+    'diffuse': '0.1 1.0 0.2 1',
+    'specular': '0.1 0.1 0.1 1',
+    'emissive': '0.0 0.3 0.05 1',
+}
+
+
+def green_virtual_walls(world, launch_dir):
+    """Gazebo shows a copy of the world with the virtual walls coloured green.
+
+    The original .world file is never changed: its SHA-256 is what the navigation checks, and
+    make_campus_map.py builds the map from it. Only the <material> of models whose name starts with
+    `virtual_wall` changes, so geometry, collisions (what the LiDARs see) and the map stay identical.
+    The copy sits next to the original's name in `launch_dir`; model:// URIs still resolve through
+    GAZEBO_MODEL_PATH. Returns the world to load: the copy, or the original if it has no virtual walls.
+    """
+    tree = ET.parse(str(world))
+    walls = [m for m in tree.getroot().iter('model') if m.get('name', '').startswith(VIRTUAL_WALL_PREFIX)]
+    if not walls:
+        return world
+    for model in walls:
+        for visual in model.iter('visual'):
+            material = visual.find('material')
+            if material is None:
+                material = ET.SubElement(visual, 'material')
+            for child in list(material):
+                material.remove(child)
+            for tag, value in VIRTUAL_WALL_COLOUR.items():
+                ET.SubElement(material, tag).text = value
+    shown = Path(launch_dir) / (world.stem + '_green_walls.world')
+    tree.write(str(shown), encoding='utf-8', xml_declaration=True)
+    return shown
+
+
 def campus_heart_simulation_command(workspace, world, launch_dir, *, start=None, navigation=False):
     """Reuse the installed robot launch with the Campus Heart world."""
     workspace = Path(workspace).expanduser().resolve()
@@ -88,6 +126,8 @@ def campus_heart_simulation_command(workspace, world, launch_dir, *, start=None,
         '9d7e12456fb0c9a7b0781898ffb102c39a5d423978ed950a5e66a209cec82ea9'
     ):
         raise ValueError('Navigation requires the CampusHeart_nav_vilag.zip world.')
+
+    shown_world = green_virtual_walls(world, Path(launch_dir))
 
     share = workspace / 'install/share'
     gazebo_source = share / 'pointfoot_gazebo/launch/empty_world.launch'
@@ -102,7 +142,7 @@ def campus_heart_simulation_command(workspace, world, launch_dir, *, start=None,
             gazebo_launch,
             "./include[@file='$(find gazebo_ros)/launch/empty_world.launch']/arg[@name='world_name']",
             'value',
-            str(world),
+            str(shown_world),
         ),
         (
             robot_source,

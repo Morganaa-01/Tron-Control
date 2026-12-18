@@ -1,0 +1,166 @@
+"""1.6.6: animated walking person + green virtual walls in the Campus Heart Gazebo world.
+
+Carried over from the 1.6.5 clean-up, these tests guard what can be checked automatically:
+  * the version number is the same everywhere,
+  * every module, class and function of the product code has a docstring,
+  * the safety limits that the comments describe are still the real values.
+"""
+
+import ast
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+# Product code (tests excluded): every def / class here must explain itself.
+DOCUMENTED = [
+    'tron_control.py',
+    'nav_panel.py',
+    'campus_nav.py',
+    'local_tools.py',
+    'map_from_pcd.py',
+    'make_campus_map.py',
+    'clock_sync.py',
+    'robot_probe.py',
+    'walker.py',
+    'bridge/tron_cmd_bridge.py',
+    'bridge/livox_live_view.py',
+] + sorted(str(p.relative_to(HERE)) for p in (HERE / 'tron_nav').rglob('*.py'))
+
+
+class Version(unittest.TestCase):
+    def test_version_everywhere(self):
+        self.assertIn('<version>1.6.6</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
+        install = (HERE / 'install.sh').read_text(encoding='utf-8')
+        self.assertIn('tron-control-1.6.6', install)
+        self.assertIn('StartupWMClass=TronControl166', install)
+        app = (HERE / 'tron_control.py').read_text(encoding='utf-8')
+        self.assertIn("APP_VERSION = '1.6.6'", app)
+        self.assertIn("className='TronControl166'", app)
+
+
+class Documented(unittest.TestCase):
+    def test_every_module_class_and_function_has_a_docstring(self):
+        missing = []
+        for name in DOCUMENTED:
+            tree = ast.parse((HERE / name).read_text(encoding='utf-8'))
+            if not ast.get_docstring(tree):
+                missing.append(name)
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    if not ast.get_docstring(node):
+                        missing.append('%s: %s (line %d)' % (name, node.name, node.lineno))
+        self.assertEqual(missing, [])
+
+
+class SafetyLimitsUnchanged(unittest.TestCase):
+    """The comments explain these numbers; a clean-up must never change them."""
+
+    def test_bridge_defaults_and_ceilings(self):
+        src = (HERE / 'bridge/tron_cmd_bridge.py').read_text(encoding='utf-8')
+        for text in (
+            "default=0.2, help='m/s, hard ceiling 0.5'",
+            "default=0.5, help='rad/s, hard ceiling 1.0'",
+            "default=0.3, help='watchdog seconds'",
+            'args.max_x = min(abs(args.max_x), 0.5)',
+            'args.max_z = min(abs(args.max_z), 1.0)',
+            'args.timeout = min(max(args.timeout, 0.1), 1.0)',
+            'args.fence_max = min(max(args.fence_max, args.fence), 15.0)',
+            'STATUS_MAX_AGE = 1.0',
+            'FOREIGN_SPEED = 0.40',
+        ):
+            self.assertIn(text, src)
+
+    def test_navigation_start_script(self):
+        src = (HERE / 'tron_nav/tools/start_bridge.sh').read_text(encoding='utf-8')
+        self.assertIn('--max-x ${MAX_X:-0.3}', src)
+        self.assertIn(
+            '--fence ${FENCE:-3} --fence-per-goal --fence-max ${FENCE_MAX:-8} --require-localized', src
+        )
+
+
+class WalkingPerson(unittest.TestCase):
+    """walker.py: the animated person faces where it walks and turns round at the ends."""
+
+    def test_heading_follows_the_walk(self):
+        import math
+        import sys
+        import types
+
+        # walker.py imports ROS at the top; stub what it needs so the pure helpers can be tested
+        for name in ('rospy', 'gazebo_msgs', 'gazebo_msgs.msg', 'gazebo_msgs.srv', 'geometry_msgs',
+                     'geometry_msgs.msg', 'nav_msgs', 'nav_msgs.msg', 'std_msgs', 'std_msgs.msg'):
+            module = sys.modules.setdefault(name, types.ModuleType(name))
+            for attr in ('ModelState', 'GetModelState', 'SetModelState', 'SpawnModel', 'Point', 'Pose',
+                         'Quaternion', 'OccupancyGrid', 'Float64MultiArray'):
+                setattr(module, attr, getattr(module, attr, object))
+        sys.path.insert(0, str(HERE))
+        import walker
+
+        x, y, heading = walker.position_on_walk(1.0, 0, 0, 0, 4, 1.0)
+        self.assertAlmostEqual((x, y), (0, 1.0))
+        self.assertAlmostEqual(heading, math.pi / 2)
+        x, y, heading = walker.position_on_walk(5.0, 0, 0, 0, 4, 1.0)
+        self.assertAlmostEqual((x, y), (0, 3.0))
+        self.assertAlmostEqual(heading, -math.pi / 2)
+
+    def test_install_builds_the_actor_plugin(self):
+        install = (HERE / 'install.sh').read_text(encoding='utf-8')
+        self.assertIn('sim/walker_actor_plugin.cc', install)
+        self.assertIn('libtron_walker_actor.so', install)
+        self.assertIn("'/walking_person/pose'", (HERE / 'walker.py').read_text(encoding='utf-8'))
+        self.assertIn('"/walking_person/pose"', (HERE / 'sim/walker_actor_plugin.cc').read_text(encoding='utf-8'))
+
+
+class GreenVirtualWalls(unittest.TestCase):
+    """Gazebo shows the virtual walls green; the original world file and its geometry stay unchanged."""
+
+    WORLD = (
+        '<?xml version="1.0"?><sdf version="1.6"><world name="w">'
+        '<model name="CampusHeart_scan"><link name="l"><visual name="v"><geometry><box><size>1 1 1</size>'
+        '</box></geometry><material><ambient>0.15 0.65 0.25 1</ambient></material></visual></link></model>'
+        '<model name="virtual_wall_1"><static>true</static><link name="body"><visual name="visual"><geometry>'
+        '<box><size>15.75 0.15 2.9</size></box></geometry><material><ambient>0.8 0.035 0.02 1</ambient>'
+        '<diffuse>0.95 0.08 0.04 1</diffuse></material></visual><collision name="collision"><geometry><box>'
+        '<size>15.75 0.15 2.9</size></box></geometry></collision></link></model>'
+        '</world></sdf>'
+    )
+
+    def test_walls_turn_green_and_nothing_else_changes(self):
+        import sys
+        import tempfile
+        import xml.etree.ElementTree as ET
+
+        sys.path.insert(0, str(HERE))
+        import local_tools
+
+        with tempfile.TemporaryDirectory() as d:
+            world = Path(d, 'campus.world')
+            world.write_text(self.WORLD, encoding='utf-8')
+            shown = local_tools.green_virtual_walls(world, Path(d))
+            self.assertNotEqual(shown, world)
+            self.assertEqual(world.read_text(encoding='utf-8'), self.WORLD)  # original untouched
+            root = ET.parse(str(shown)).getroot()
+            wall = root.find(".//model[@name='virtual_wall_1']//material")
+            self.assertEqual(wall.findtext('diffuse'), local_tools.VIRTUAL_WALL_COLOUR['diffuse'])
+            self.assertIsNone(wall.find('script'))
+            scan = root.find(".//model[@name='CampusHeart_scan']//material")
+            self.assertEqual(scan.findtext('ambient'), '0.15 0.65 0.25 1')
+            size = root.find(".//model[@name='virtual_wall_1']//collision//size")
+            self.assertEqual(size.text, '15.75 0.15 2.9')
+
+    def test_world_without_virtual_walls_is_used_as_it_is(self):
+        import sys
+        import tempfile
+
+        sys.path.insert(0, str(HERE))
+        import local_tools
+
+        with tempfile.TemporaryDirectory() as d:
+            world = Path(d, 'plain.world')
+            world.write_text('<sdf version="1.6"><world name="w"/></sdf>', encoding='utf-8')
+            self.assertEqual(local_tools.green_virtual_walls(world, Path(d)), world)
+
+
+if __name__ == '__main__':
+    unittest.main()
