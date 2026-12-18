@@ -1,7 +1,7 @@
 # TRON Control
 
 Python/Tkinter desktop application for the Savonia TRON1 robotics project.
-Version **1.6.9 — 2026-12-18** (autonomous A→B navigation, bilingual UI, fully documented code; real Campus Heart map; Gazebo: green virtual walls, animated walking person). English by default; Hungarian is also available. Existing language preferences are preserved.
+Version **1.7.0 — 2026-12-18** (autonomous A→B navigation, bilingual UI, fully documented code; real Campus Heart map; Gazebo: green virtual walls, animated walking person). English by default; Hungarian is also available. Existing language preferences are preserved.
 
 ## Features
 
@@ -21,8 +21,8 @@ Version **1.6.9 — 2026-12-18** (autonomous A→B navigation, bilingual UI, ful
 
 Target: Ubuntu 20.04, ROS Noetic, Python 3.8+, tkinter, OpenSSH tools,
 gnome-terminal. Install RViz, Gazebo, PCL viewer and the LimX simulation
-workspace separately as needed. 1.6.9 installs side by side with older versions
-(`~/.local/share/tron-control-1.6.9`). Robot workspace paths are project-specific;
+workspace separately as needed. 1.7.0 installs side by side with older versions
+(`~/.local/share/tron-control-1.7.0`). Robot workspace paths are project-specific;
 review ROOT and SETUP in tron_control.py before use with another setup.
 
 ```bash

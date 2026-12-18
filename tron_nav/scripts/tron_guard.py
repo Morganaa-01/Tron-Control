@@ -49,6 +49,7 @@ import sys as _sys
 
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import nav_modes  # noqa: E402
+from tron_scan_memory import seen_free  # noqa: E402
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -117,7 +118,9 @@ class Guard:
         self.blind = rospy.get_param('~blind_range', 0.50)  # LiDAR range_min + a little
         self.memory_s = rospy.get_param('~memory_s', 10.0)
         self.clear_s = rospy.get_param('~clear_s', 1.0)
-        self.blind_keep_s = rospy.get_param('~blind_keep_s', 30.0)
+        self.blind_keep_s = rospy.get_param('~blind_keep_s', 5.0)  # 1.7.0: was 30 s (Morgana: 5 s)
+        self.lidar_min = rospy.get_param('~lidar_min', 0.45)  # closer points cannot be re-checked
+        self.scan_raw = None  # (ranges, angle_min, angle_increment) of the newest scan
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         # Internal state.
         self.mem = np.zeros((0, 3))  # remembered obstacle points: x, y (odom), time
@@ -166,7 +169,7 @@ class Guard:
         self.pub_ev.publish(String('clear'))
         rospy.Subscriber(rospy.get_param('~scan', '/tron/scan_obs'), LaserScan, self.on_scan, queue_size=1)
         rospy.Subscriber('/cmd_vel_nav', Twist, self.on_cmd, queue_size=1)
-        rospy.Timer(rospy.Duration(0.05), self.tick)
+        rospy.Timer(rospy.Duration(0.05), self.safe_tick)
 
     def on_mode(self, m):
         """/tron/nav_mode changed (GUI Normal / Tight switch): apply that mode's guard limits at once.
@@ -195,6 +198,7 @@ class Guard:
         a = m.angle_min + m.angle_increment * np.arange(len(r))
         ok = np.isfinite(r)
         self.scan_xy = np.c_[r[ok] * np.cos(a[ok]), r[ok] * np.sin(a[ok])]
+        self.scan_raw = (m.ranges, m.angle_min, m.angle_increment)
         self.scan_time = rospy.get_time()
         self.remember(m.header.stamp)
 
@@ -230,7 +234,9 @@ class Guard:
             inside_body = (np.abs(bx) < 0.20) & (np.abs(by) < 0.15)  # the robot stands there: gone
             # Keep a point if it is young, or if it is in the blind zone and not too old; drop it if the
             # robot is now standing on it (then it was not a real obstacle, or it has moved away).
-            keep = keep[((age < self.memory_s) | (in_blind & (age < self.blind_keep_s))) & ~inside_body]
+            # 1.7.0: drop points the LiDAR can see again but that are gone (person walked off).
+            gone = seen_free(np.c_[bx, by], self.scan_raw, self.lidar_min)
+            keep = keep[np.where(in_blind, age < self.blind_keep_s, age < self.memory_s) & ~inside_body & ~gone]
         elif len(keep):
             # No pose from TF: only age-out, cannot tell which points are in the blind zone.
             keep = keep[now - keep[:, 2] < self.blind_keep_s]
@@ -274,7 +280,10 @@ class Guard:
         Near the goal (less than 0.7 m of path left) the angle is to the goal itself, with the
         tighter goal_turn_start / goal_turn_stop thresholds (1.6.8).
         """
-        if self.plan is None or len(self.plan) < 2 or rospy.get_time() - self.plan_time > 3.0:
+        # Local copy: on_plan replaces self.plan from another thread. Reading it twice while it was
+        # replaced crashed the guard on the real robot (shapes 776 vs 773, campus 2026-12-18 17:00).
+        plan = self.plan
+        if plan is None or len(plan) < 2 or rospy.get_time() - self.plan_time > 3.0:
             return None
         try:
             t = self.tf_buf.lookup_transform(self.plan_frame, 'body', rospy.Time(0), rospy.Duration(0.05))
@@ -283,7 +292,7 @@ class Guard:
         x, y = t.transform.translation.x, t.transform.translation.y
         q = t.transform.rotation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-        d = np.hypot(self.plan[:, 0] - x, self.plan[:, 1] - y)
+        d = np.hypot(plan[:, 0] - x, plan[:, 1] - y)
         # Closest path point to the robot, then the first point at least 0.7 m away from it.
         k = int(np.argmin(d))
         ahead = np.nonzero(d[k:] > 0.7)[0]
@@ -293,12 +302,12 @@ class Guard:
             # ~0.3 m/s, so with DWA's turn rates its tightest arc is ~0.6 m wide: a goal 0.3-0.7 m
             # off to the side was circled until move_base gave up ("oscillating"). Facing it first
             # lets DWA drive straight in. Inside the goal tolerance the bearing is noise: no assist.
-            tx, ty = self.plan[-1]
+            tx, ty = plan[-1]
             if math.hypot(tx - x, ty - y) <= self.goal_assist_min:
                 return None
             bearing = math.atan2(ty - y, tx - x) - yaw
             return math.atan2(math.sin(bearing), math.cos(bearing)), self.goal_turn_start, self.goal_turn_stop
-        tx, ty = self.plan[k + ahead[0]]
+        tx, ty = plan[k + ahead[0]]
         bearing = math.atan2(ty - y, tx - x) - yaw
         return math.atan2(math.sin(bearing), math.cos(bearing)), math.radians(60), math.radians(25)
 
@@ -377,6 +386,19 @@ class Guard:
             out.linear.x, out.angular.z = -self.backout_speed, 0.0
             return out, 'backing out'
         return out, why
+
+    def safe_tick(self, event):
+        """Timer callback: run tick(); on any error publish zero and keep the guard alive (1.7.0).
+
+        An exception in a rospy.Timer callback ends the timer thread for good: the guard then went
+        silent, the bridge watchdog stopped the robot and navigation stood still for 1.5 minutes
+        (real campus run 2026-12-18 17:00). Now one bad tick only gives one zero command.
+        """
+        try:
+            self.tick(event)
+        except Exception as e:  # noqa: BLE001 - any error must fail safe, not kill the timer
+            self.pub.publish(Twist())
+            rospy.logerr_throttle(5.0, 'tron_guard: tick error, zero sent: %r' % (e,))
 
     def tick(self, _):
         """20 Hz decision: turn the planner's command into a safe /cmd_vel.

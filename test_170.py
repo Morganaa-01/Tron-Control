@@ -1,4 +1,4 @@
-"""1.6.9: per-place fence (Campus Heart V3: one goal across the atrium). 1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
+"""1.7.0: Campus Heart: people who step close and walk off are forgotten at once, guard never dies. 1.6.9: per-place fence (Campus Heart V3: one goal across the atrium). 1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
 
 Carried over from the 1.6.5 clean-up, these tests guard what can be checked automatically:
   * the version number is the same everywhere,
@@ -7,6 +7,7 @@ Carried over from the 1.6.5 clean-up, these tests guard what can be checked auto
 """
 
 import ast
+import math
 import unittest
 from pathlib import Path
 
@@ -30,13 +31,13 @@ DOCUMENTED = [
 
 class Version(unittest.TestCase):
     def test_version_everywhere(self):
-        self.assertIn('<version>1.6.9</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
+        self.assertIn('<version>1.7.0</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
         install = (HERE / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('tron-control-1.6.9', install)
-        self.assertIn('StartupWMClass=TronControl169', install)
+        self.assertIn('tron-control-1.7.0', install)
+        self.assertIn('StartupWMClass=TronControl170', install)
         app = (HERE / 'tron_control.py').read_text(encoding='utf-8')
-        self.assertIn("APP_VERSION = '1.6.9'", app)
-        self.assertIn("className='TronControl169'", app)
+        self.assertIn("APP_VERSION = '1.7.0'", app)
+        self.assertIn("className='TronControl170'", app)
 
 
 class Documented(unittest.TestCase):
@@ -201,6 +202,51 @@ class StopAllWhenAlreadyStopped(unittest.TestCase):
 
     def test_ssh_failure_fails_closed(self):
         self.assertFalse(self.check(False, remote_fails=True))
+
+
+class PersonWalksOff(unittest.TestCase):
+    """1.7.0: remembered points that the LiDAR can see again as gone are dropped at once."""
+
+    def setUp(self):
+        import numpy as np
+        from test_161 import load_without_ros
+
+        self.np = np
+        self.mem_mod = load_without_ros(HERE / 'tron_nav/scripts/tron_scan_memory.py', 'tron_scan_memory_170')
+
+    def scan(self, value, n=360):
+        """Live scan with every beam = value (inf = nothing seen)."""
+        return ([value] * n, -math.pi, 2 * math.pi / n)
+
+    def test_person_in_visible_band_is_forgotten_when_beam_is_free(self):
+        np, M = self.np, self.mem_mod
+        pose = (0.0, 0.0, 0.0)
+        mem = M.update_memory(np.zeros((0, 3)), np.array([[0.48, 0.0]]), pose, 0.0, 0.5)
+        self.assertEqual(len(M.blind_points(mem, pose, 0.5)), 1)
+        # The person walked off: the beam straight ahead now sees nothing.
+        mem = M.update_memory(mem, np.zeros((0, 2)), pose, 1.0, 0.5, scan=self.scan(float('inf')))
+        self.assertEqual(len(mem), 0)
+
+    def test_point_still_seen_is_kept(self):
+        np, M = self.np, self.mem_mod
+        pose = (0.0, 0.0, 0.0)
+        mem = M.update_memory(np.zeros((0, 3)), np.array([[0.48, 0.0]]), pose, 0.0, 0.5)
+        mem = M.update_memory(mem, np.array([[0.48, 0.0]]), pose, 1.0, 0.5, scan=self.scan(0.48))
+        self.assertEqual(len(M.blind_points(mem, pose, 0.5)), 2)
+
+    def test_point_too_close_to_check_is_kept(self):
+        np, M = self.np, self.mem_mod
+        mem = M.update_memory(np.zeros((0, 3)), np.array([[0.8, 0.0]]), (0.0, 0.0, 0.0), 0.0, 0.5)
+        pose = (0.45, 0.0, 0.0)  # drove up: the leg is 0.35 m ahead, the LiDAR cannot see it
+        mem = M.update_memory(mem, np.zeros((0, 2)), pose, 1.0, 0.5, scan=self.scan(float('inf')))
+        self.assertEqual(len(M.blind_points(mem, pose, 0.5)), 1)
+
+    def test_guard_uses_the_same_rule_and_cannot_die(self):
+        src = (HERE / 'tron_nav/scripts/tron_guard.py').read_text(encoding='utf-8')
+        self.assertIn('from tron_scan_memory import seen_free', src)
+        self.assertIn('rospy.Timer(rospy.Duration(0.05), self.safe_tick)', src)
+        self.assertIn('plan = self.plan', src)
+        self.assertIn('self.pub.publish(Twist())', src)
 
 
 if __name__ == '__main__':

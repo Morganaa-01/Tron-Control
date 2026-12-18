@@ -14,9 +14,14 @@ uses /tron/scan_nav, so a leg next to the wheel stays an obstacle.
 Memory rules (pure functions, tested without ROS):
 * points closer than ~near~ (1.2 m) are remembered with their time;
 * a remembered point outside the blind zone expires after ~memory_s~ (the live scan shows it);
-* a remembered point inside the blind zone is kept up to ~blind_keep_s~ (it cannot be checked);
+* a remembered point inside the blind zone is kept up to ~blind_keep_s~ (it cannot be checked;
+  1.7.0: 5 s instead of 30 s, Morgana 2026-12-18: the robot stood too long after people left);
 * a remembered point inside the robot's own footprint is dropped: the robot stands there, so it
-  is gone (a person who stepped away, odometry slip). Otherwise the planner would be stuck.
+  is gone (a person who stepped away, odometry slip). Otherwise the planner would be stuck;
+* 1.7.0: a remembered point that the LiDAR can still see (range >= ~lidar_min~ + 2 cm), but whose
+  live beam now reaches clearly past it, is dropped: it has gone away. On the real campus run of
+  2026-12-18 people stepped close to the robot and walked off; their points stayed "in the blind
+  zone" for 30 s and the robot stood still or could not turn.
 """
 
 import math
@@ -52,6 +57,28 @@ def inside_footprint(b, footprint):
     return (np.abs(b[:, 0]) < fx) & (np.abs(b[:, 1]) < fy)
 
 
+def seen_free(b, scan, lidar_min=0.45, slack=0.15):
+    """Mask of body-frame points that the live scan shows as gone (1.7.0).
+
+    scan = (ranges, angle_min, angle_increment) of the live obstacle scan, or None (then nothing is
+    cleared). A point counts as gone when it is far enough for the LiDAR to see it (>= lidar_min +
+    2 cm) and the live beam in its direction has no return (inf / NaN) or a return more than `slack`
+    behind the point. Points closer than that cannot be checked and are never cleared here.
+    """
+    if scan is None or not len(b):
+        return np.zeros(len(b), dtype=bool)
+    ranges, angle_min, inc = scan
+    beams = np.asarray(ranges, dtype=np.float64)
+    if not len(beams):
+        return np.zeros(len(b), dtype=bool)
+    r = np.hypot(b[:, 0], b[:, 1])
+    idx = np.round((np.arctan2(b[:, 1], b[:, 0]) - angle_min) / inc).astype(int) % len(beams)
+    live = beams[idx]
+    # A beam shorter than lidar_min is "no reading", like inf.
+    no_return = ~np.isfinite(live) | (live < lidar_min)
+    return (r >= lidar_min + 0.02) & (no_return | (live > r + slack))
+
+
 def update_memory(
     mem,
     scan_pts,
@@ -63,14 +90,21 @@ def update_memory(
     blind_keep_s=30.0,
     cap=4000,
     footprint=(0.20, 0.15),
+    scan=None,
+    lidar_min=0.45,
 ):
-    """mem: Nx3 (x, y odom, time). scan_pts: Mx2 live obstacle points (body). Returns the new memory."""
+    """mem: Nx3 (x, y odom, time). scan_pts: Mx2 live obstacle points (body). Returns the new memory.
+
+    scan (optional) = (ranges, angle_min, angle_increment) of the same live scan, used to drop
+    remembered points that the LiDAR now sees as gone (see seen_free).
+    """
     if len(mem):
         b = to_body(mem[:, :2], pose)
         in_blind = np.hypot(b[:, 0], b[:, 1]) < blind
         age = now - mem[:, 2]
-        # Apply the three memory rules from the module docstring.
-        mem = mem[((age < memory_s) | (in_blind & (age < blind_keep_s))) & ~inside_footprint(b, footprint)]
+        # Apply the memory rules from the module docstring.
+        keep = np.where(in_blind, age < blind_keep_s, age < memory_s) & ~inside_footprint(b, footprint)
+        mem = mem[keep & ~seen_free(b, scan, lidar_min)]
     if len(scan_pts):
         # Remember the near live points, stamped with the current time.
         close = scan_pts[np.hypot(scan_pts[:, 0], scan_pts[:, 1]) < near]
@@ -112,9 +146,11 @@ class ScanMemory:
         """Read parameters, set up TF and the scan subscriber / publisher."""
         self.blind = rospy.get_param('~blind_range', 0.50)
         self.memory_s = rospy.get_param('~memory_s', 10.0)
-        self.blind_keep_s = rospy.get_param('~blind_keep_s', 30.0)
+        self.blind_keep_s = rospy.get_param('~blind_keep_s', 5.0)  # 1.7.0: was 30 s (Morgana: 5 s)
         # Surely inside the body, half sizes
         self.footprint = tuple(rospy.get_param('~footprint', [0.20, 0.15]))
+        # Closest range the LiDAR reports (scan_odom range_min); closer points cannot be re-checked.
+        self.lidar_min = rospy.get_param('~lidar_min', 0.45)
         self.odom_frame = rospy.get_param('~odom_frame', 'odom')
         self.mem = np.zeros((0, 3))
         self.tf_buf = tf2_ros.Buffer()
@@ -166,6 +202,8 @@ class ScanMemory:
                 memory_s=self.memory_s,
                 blind_keep_s=self.blind_keep_s,
                 footprint=self.footprint,
+                scan=(m.ranges, m.angle_min, m.angle_increment),
+                lidar_min=self.lidar_min,
             )
             out.ranges = merge_ranges(
                 m.ranges, m.angle_min, m.angle_increment, blind_points(self.mem, pose, self.blind)

@@ -66,6 +66,11 @@ run_case c_goal_in_keepout  0.0 0.0 0     35.0 0.0  --may-stop
 # long block to the platform): it must find the way round the north side of the platform.
 BLOCK="6.0 -0.75 0.5  6.0 -0.25 0.5  6.0 0.25 0.5  6.0 0.75 0.5  6.0 1.25 0.5  6.0 1.75 0.5"
 run_case c_blocked_detour   0.0 0.0 0     24.0 0.0  --boxes $BLOCK --timeout 330
+# 1.7.0: a person steps right in front of the robot (edge ~0.5 m from the LiDAR, inside the remembered
+# blind band) and walks away after 4 s. On the real campus (2026-12-18) such remembered points kept
+# the robot standing up to 30 s. It must drive on within 8 s. min-clear 0.05: the person steps in
+# suddenly, the gap is not the robot's fault.
+run_case c_person_leaves    0.0 0.0 0     9.5 0.5   --person-visit 0.75 6 4 --max-restart 8 --min-clear 0.05
 fi
 echo "results: $OUT/sim_results.jsonl"
 python3 - "$OUT/sim_results.jsonl" <<'PY'

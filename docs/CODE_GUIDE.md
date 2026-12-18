@@ -1,8 +1,8 @@
-# TRON Control – code guide (1.6.9)
+# TRON Control – code guide (1.7.0)
 
 A map of the code: what each part does, how the parts talk to each other, and where the safety
 rules live. Every Python file starts with a docstring that explains the file in more detail, and
-every class and function has its own docstring (checked by `test_169.py`).
+every class and function has its own docstring (checked by `test_170.py`).
 
 ## 1. The big picture
 

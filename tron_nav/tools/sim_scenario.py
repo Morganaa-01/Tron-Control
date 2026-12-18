@@ -26,7 +26,7 @@ import rospy
 from actionlib_msgs.msg import GoalStatus
 from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamped
 from move_base_msgs.msg import MoveBaseAction, MoveBaseGoal
-from std_msgs.msg import String
+from std_msgs.msg import Empty, String
 
 # Shared state, filled by the ROS callbacks below and read by main().
 state = {
@@ -135,6 +135,19 @@ def main():
         metavar=('X', 'Y'),
         help='after the first goal ends, send this one; the report is about it (niche: drive in, then out)',
     )
+    ap.add_argument(
+        '--person-visit',
+        type=float,
+        nargs=3,
+        default=None,
+        metavar=('DIST', 'DELAY_S', 'HOLD_S'),
+        help='1.7.0: a "person" (box) steps DIST m in front of the robot after DELAY_S and walks away '
+        'HOLD_S later (all boxes are cleared); the report gives restart_s = time until the robot drove '
+        '0.3 m after that',
+    )
+    ap.add_argument(
+        '--max-restart', type=float, default=None, help='fail if restart_s (see --person-visit) is longer'
+    )
     ap.add_argument('--min-clear', type=float, default=0.10)
     ap.add_argument('--may-stop', action='store_true', help='ABORTED is fine (no way past)')
     ap.add_argument('--timeout', type=float, default=120)
@@ -241,6 +254,9 @@ def main():
     ahead_sent = a.box_ahead is None
     chair_sent = a.chair is None
     chair_ahead_sent = a.chair_ahead is None
+    visit_state = None if a.person_visit is None else 'wait'  # wait -> standing -> gone -> moved
+    visit_t = visit_xy = None
+    pub_clear = rospy.Publisher('/tron_sim/clear_boxes', Empty, queue_size=1)
     while not rospy.is_shutdown():
         st = client.get_state()
         if st not in (GoalStatus.PENDING, GoalStatus.ACTIVE):
@@ -265,6 +281,20 @@ def main():
                 drop(*leg)
             chair_ahead_sent = True
             report['chair_ahead_at'] = [round(cx, 2), round(cy, 2)]
+        if visit_state == 'wait' and time.time() - t_start > a.person_visit[1] and state['truth']:
+            x, y, th = state['truth']
+            px, py = x + a.person_visit[0] * math.cos(th), y + a.person_visit[0] * math.sin(th)
+            drop(px, py, 0.35)
+            report['person_at'] = [round(px, 2), round(py, 2)]
+            visit_state, visit_t = 'standing', time.time()
+        elif visit_state == 'standing' and time.time() - visit_t > a.person_visit[2]:
+            pub_clear.publish(Empty())
+            visit_state, visit_t, visit_xy = 'gone', time.time(), state['truth'][:2]
+        elif visit_state == 'gone' and math.hypot(
+            state['truth'][0] - visit_xy[0], state['truth'][1] - visit_xy[1]
+        ) > 0.3:
+            report['restart_s'] = round(time.time() - visit_t, 1)
+            visit_state = 'moved'
         if time.time() - t_start > a.timeout:
             client.cancel_goal()
             report['timeout'] = True
@@ -298,6 +328,7 @@ def main():
         and not report['collisions']
         and state['minclear'] is not None
         and state['minclear'] >= a.min_clear
+        and (a.max_restart is None or report.get('restart_s', 1e9) <= a.max_restart)
     )
     print(json.dumps(report))
     return 0 if report['pass'] else 1
