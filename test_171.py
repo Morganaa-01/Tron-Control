@@ -1,4 +1,4 @@
-"""1.7.0: Campus Heart: people who step close and walk off are forgotten at once, guard never dies. 1.6.9: per-place fence (Campus Heart V3: one goal across the atrium). 1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
+"""1.7.1: Gazebo world made from the real Campus Heart V3 map. 1.7.0: Campus Heart: people who step close and walk off are forgotten at once, guard never dies. 1.6.9: per-place fence (Campus Heart V3: one goal across the atrium). 1.6.8: goal approach fix, no false error on a second stop-all. 1.6.7: real Campus Heart map (place campus_v3). 1.6.6: animated walking person + green virtual walls in Gazebo.
 
 Carried over from the 1.6.5 clean-up, these tests guard what can be checked automatically:
   * the version number is the same everywhere,
@@ -21,6 +21,7 @@ DOCUMENTED = [
     'local_tools.py',
     'map_from_pcd.py',
     'make_campus_map.py',
+    'sim/campus_v3/make_v3_world.py',
     'clock_sync.py',
     'robot_probe.py',
     'walker.py',
@@ -31,13 +32,13 @@ DOCUMENTED = [
 
 class Version(unittest.TestCase):
     def test_version_everywhere(self):
-        self.assertIn('<version>1.7.0</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
+        self.assertIn('<version>1.7.1</version>', (HERE / 'package.xml').read_text(encoding='utf-8'))
         install = (HERE / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('tron-control-1.7.0', install)
-        self.assertIn('StartupWMClass=TronControl170', install)
+        self.assertIn('tron-control-1.7.1', install)
+        self.assertIn('StartupWMClass=TronControl171', install)
         app = (HERE / 'tron_control.py').read_text(encoding='utf-8')
-        self.assertIn("APP_VERSION = '1.7.0'", app)
-        self.assertIn("className='TronControl170'", app)
+        self.assertIn("APP_VERSION = '1.7.1'", app)
+        self.assertIn("className='TronControl171'", app)
 
 
 class Documented(unittest.TestCase):
@@ -251,3 +252,115 @@ class PersonWalksOff(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CampusHeartV3World(unittest.TestCase):
+    """1.7.1: the Gazebo world made from the real Campus Heart V3 map, and its campus_nav map."""
+
+    WORLD_DIR = HERE / 'sim/campus_v3/world'
+
+    def rasterize(self, world, shape, res=0.05, origin=(-8.2195, -10.3909)):
+        """Grid cells covered by the box collisions of the world (floor excluded)."""
+        import numpy as np
+        import xml.etree.ElementTree as ET
+
+        h, w = shape
+        grid = np.zeros(shape, bool)
+        for model in ET.parse(str(world)).getroot().iter('model'):
+            if model.get('name') == 'tron_test_floor':
+                continue
+            for col in model.iter('collision'):
+                x, y = (float(v) for v in col.find('pose').text.split()[:2])
+                sx, sy, _ = (float(v) for v in col.find('geometry/box/size').text.split())
+                c0 = int(round((x - sx / 2 - origin[0]) / res))
+                c1 = int(round((x + sx / 2 - origin[0]) / res))
+                r1 = h - int(round((y - sy / 2 - origin[1]) / res))
+                r0 = h - int(round((y + sy / 2 - origin[1]) / res))
+                grid[r0:r1, c0:c1] = True
+        return grid
+
+    def test_shipped_world_and_map_agree(self):
+        import sys
+
+        sys.path.insert(0, str(HERE / 'tron_nav/tools'))
+        from make_nav_map import read_pgm
+
+        grid = read_pgm(self.WORLD_DIR / 'campus_v3_map.pgm')
+        boxes = self.rasterize(self.WORLD_DIR / 'CampusHeart_V3.world', grid.shape)
+        self.assertTrue(((grid == 0) == boxes).all(), 'map and world boxes differ')
+        # The robot starts on free floor, with room around it.
+        r, c = grid.shape[0] - 1 - int(10.3909 / 0.05), int(8.2195 / 0.05)
+        self.assertTrue((grid[r - 8 : r + 9, c - 8 : c + 9] == 254).all())
+
+    def test_world_has_virtual_walls_meshes_and_floor(self):
+        import xml.etree.ElementTree as ET
+
+        root = ET.parse(str(self.WORLD_DIR / 'CampusHeart_V3.world')).getroot()
+        names = [m.get('name') for m in root.iter('model')]
+        self.assertEqual(names, ['tron_test_floor', 'campusheart_v3_scan', 'virtual_wall_v3'])
+        for uri in root.iter('uri'):
+            if uri.text.startswith('model://campusheart_v3/'):
+                self.assertTrue((self.WORLD_DIR / 'models' / uri.text[len('model://') :]).is_file(), uri.text)
+        self.assertGreater(len(list(root.iter('collision'))), 1000)
+
+    def test_generator_runs_without_point_cloud(self):
+        import importlib.util
+        import tempfile
+
+        spec = importlib.util.spec_from_file_location('make_v3_world', HERE / 'sim/campus_v3/make_v3_world.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as d:
+            summary = mod.build(d)
+            self.assertFalse(summary['cloud'])
+            self.assertGreater(summary['virtual_wall_boxes'], 10)
+            from make_nav_map import read_pgm
+
+            grid = read_pgm(Path(d, 'campus_v3_map.pgm'))
+            self.assertTrue(((grid == 0) == self.rasterize(Path(d, 'CampusHeart_V3.world'), grid.shape)).all())
+
+    def test_rectangles_cover_exactly(self):
+        import importlib.util
+        import numpy as np
+
+        spec = importlib.util.spec_from_file_location('make_v3_world_r', HERE / 'sim/campus_v3/make_v3_world.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mask = np.random.default_rng(3).random((40, 50)) > 0.6
+        cover = np.zeros(mask.shape, int)
+        for r, c, nr, nc in mod.rectangles(mask):
+            cover[r : r + nr, c : c + nc] += 1
+        self.assertTrue((cover == mask).all())
+
+    def test_simulation_command_uses_v3_start_and_map(self):
+        import tempfile
+        import local_tools
+
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d, 'ws')
+            (ws / 'install/share/pointfoot_gazebo/launch').mkdir(parents=True)
+            (ws / 'install/share/robot_hw/launch').mkdir(parents=True)
+            (ws / 'install/setup.bash').write_text('')
+            (ws / 'install/share/pointfoot_gazebo/launch/empty_world.launch').write_text(
+                '<launch><param name="robot_description" command="xacro robot.xacro"/>'
+                '<include file="$(find gazebo_ros)/launch/empty_world.launch"><arg name="world_name" value="x"/></include>'
+                '<node name="spawn_urdf" pkg="gazebo_ros" type="spawn_model" args="-urdf -model point_foot_robot -x 5"/>'
+                '</launch>'
+            )
+            (ws / 'install/share/robot_hw/launch/pointfoot_hw_sim.launch').write_text(
+                '<launch><include file="$(find pointfoot_gazebo)/launch/empty_world.launch"/></launch>'
+            )
+            out = Path(d, 'launch')
+            out.mkdir()
+            world = self.WORLD_DIR / 'CampusHeart_V3.world'
+            cmd = local_tools.campus_heart_simulation_command(ws, world, out, navigation=True)
+            gazebo = (out / 'campus_gazebo.launch').read_text()
+            for flag in ('-x 0.0', '-y 0.0', '-Y 0.0'):
+                self.assertIn(flag, gazebo)
+            self.assertIn('CampusHeart_V3', gazebo)
+            preset = (out / 'campus_wheelfoot.launch').read_text()
+            self.assertIn(str(self.WORLD_DIR / 'campus_v3_map.yaml'), preset)
+            self.assertIn(str(self.WORLD_DIR / 'models'), cmd)
+            # A saved start position still wins over the V3 default.
+            local_tools.campus_heart_simulation_command(ws, world, out, start=(3.5, -1.0))
+            self.assertIn('-x 3.5', (out / 'campus_gazebo.launch').read_text())

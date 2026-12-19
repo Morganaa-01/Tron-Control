@@ -1,7 +1,9 @@
-# TRON Control – test results (state 2026-12-19, version 1.7.0)
+# TRON Control – test results (state 2026-12-19, version 1.7.1)
 
 ## 1. Unit tests (`python3 -m pytest`, repo root, ROS Noetic docker / Dell)
-- **208 passed, 1 skipped** (test_158 … test_170 + bridge). `test_170.py` also checks docstrings on
+- 1.7.1 (2026-12-19): **213 passed, 1 skipped** (test_158 … test_171 + bridge); new: Campus Heart V3
+  Gazebo world (map = world boxes, generator, launch with V3 start and map).
+- 1.7.0: **208 passed, 1 skipped** (test_158 … test_170 + bridge). `test_171.py` also checks docstrings on
   every def/class, the version number everywhere and the key safety limits.
 
 ## 2. Safety bridge tests (`bridge/test_bridge.py`)

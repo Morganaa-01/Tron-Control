@@ -11,6 +11,11 @@ import xml.etree.ElementTree as ET
 SIM_MASTER = 'http://127.0.0.1:11321'
 SIM_GAZEBO = 'http://127.0.0.1:11355'
 CAMPUS_HEART_START = {'-x': '-12.8', '-y': '-2.3', '-Y': '0.0'}
+# 1.7.1: Gazebo world made from the real Campus Heart V3 map (sim/campus_v3/make_v3_world.py).
+# Its world frame is the V3 map frame, so the robot starts where the real mapping drive started.
+CAMPUS_V3_WORLD = 'CampusHeart_V3.world'
+CAMPUS_V3_MAP = 'campus_v3_map.yaml'
+CAMPUS_V3_START = {'-x': '0.0', '-y': '0.0', '-Y': '0.0'}
 
 
 def simulation_command(workspace, launch='', world=''):
@@ -122,7 +127,14 @@ def campus_heart_simulation_command(workspace, world, launch_dir, *, start=None,
     world = Path(world).expanduser().resolve()
     if not world.is_file() or world.suffix != '.world':
         raise ValueError(f'Campus Heart .world file not found: {world}')
-    if navigation and hashlib.sha256(world.read_bytes()).hexdigest() != (
+    v3 = world.name == CAMPUS_V3_WORLD
+    nav_map = None
+    if v3:
+        # The V3 navigation map is generated together with the world, from the same boxes.
+        nav_map = world.with_name(CAMPUS_V3_MAP)
+        if not nav_map.is_file():
+            raise ValueError(f'Campus Heart V3 map missing next to the world: {nav_map}')
+    elif navigation and hashlib.sha256(world.read_bytes()).hexdigest() != (
         '9d7e12456fb0c9a7b0781898ffb102c39a5d423978ed950a5e66a209cec82ea9'
     ):
         raise ValueError('Navigation requires the CampusHeart_nav_vilag.zip world.')
@@ -165,13 +177,13 @@ def campus_heart_simulation_command(workspace, world, launch_dir, *, start=None,
             raise ValueError(f'Unexpected launch structure: {source}')
         node.set(attribute, value)
         if source == gazebo_source and (
-            navigation or start is not None or world.name == 'CampusHeart_centered_green.world'
+            navigation or start is not None or v3 or world.name == 'CampusHeart_centered_green.world'
         ):
             spawn = root.find("./node[@name='spawn_urdf'][@pkg='gazebo_ros'][@type='spawn_model']")
             if spawn is None or 'args' not in spawn.attrib:
                 raise ValueError(f'Robot spawn node missing from: {source}')
             args = shlex.split(spawn.get('args'))
-            coordinates = CAMPUS_HEART_START.copy()
+            coordinates = (CAMPUS_V3_START if v3 else CAMPUS_HEART_START).copy()
             if start is not None:
                 coordinates.update(zip(('-x', '-y'), map(str, start)))
             for flag, coordinate in coordinates.items():
@@ -196,7 +208,9 @@ def campus_heart_simulation_command(workspace, world, launch_dir, *, start=None,
                 command = shlex.join(['python3', str(Path(__file__).with_name('campus_nav.py')), '--urdf'])
                 description.set('command', f"{command} {description.get('command')}")
             if target == preset_launch:
-                ET.SubElement(root, 'include', file='$(find tron_control_campus)/campus_nav.launch')
+                include = ET.SubElement(root, 'include', file='$(find tron_control_campus)/campus_nav.launch')
+                if nav_map is not None:
+                    ET.SubElement(include, 'arg', name='map', value=str(nav_map))
         ET.ElementTree(root).write(target, encoding='utf-8')
 
     return wheelfoot_simulation_command(
@@ -234,6 +248,8 @@ print(json.dumps([result.pose.position.x, result.pose.position.y]))
 
 
 WALKER_DEFAULT = (-8.4, -4.4, -8.4, 0.5, 0.6)
+# Campus Heart V3: across the open floor east of the stand (map frame, x = 14 m).
+WALKER_DEFAULT_V3 = (14.0, -3.0, 14.0, 6.0, 0.6)
 
 
 def walker_arguments(values):

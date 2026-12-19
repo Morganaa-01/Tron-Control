@@ -1,8 +1,8 @@
-# TRON Control – code guide (1.7.0)
+# TRON Control – code guide (1.7.1)
 
 A map of the code: what each part does, how the parts talk to each other, and where the safety
 rules live. Every Python file starts with a docstring that explains the file in more detail, and
-every class and function has its own docstring (checked by `test_170.py`).
+every class and function has its own docstring (checked by `test_171.py`).
 
 ## 1. The big picture
 
@@ -54,6 +54,7 @@ Only `bridge/tron_cmd_bridge.py` can move the robot. It is started by the Naviga
 | `tron_nav/tools/make_nav_map.py`, `svg_walls_to_keepout.py` | Dell | planning map with virtual walls |
 | `map_from_pcd.py` | Dell | FAST-LIO point cloud → 2D map |
 | `campus_nav.py`, `make_campus_map.py`, `walker.py`, `local_tools.py` | Dell | Campus Heart Gazebo simulation |
+| `sim/campus_v3/make_v3_world.py` → `sim/campus_v3/world/` | build (cloud) / Dell | Gazebo world + campus_nav map from the real Campus Heart V3 map (1.7.1) |
 | `clock_sync.py`, `robot_probe.py`, `setup_ssh.sh` | Dell | robot clock, read-only survey, ssh key set-up |
 
 ## 4. Conventions

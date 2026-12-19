@@ -44,7 +44,7 @@ from tkinter import ttk, messagebox, filedialog
 # ---------------------------------------------------------------------------------------------------
 # 1. Version and timing
 # ---------------------------------------------------------------------------------------------------
-APP_VERSION = '1.7.0'
+APP_VERSION = '1.7.1'
 RELEASE_DATE = '2026-12-17'
 CLOCK_LIMIT = 5.0  # seconds; FAST-LIO and the raw recorder refuse larger offsets
 STILL_SECONDS = 5  # robot stands still at the start point before FAST-LIO starts
@@ -416,6 +416,11 @@ TRANSLATIONS = {
     # Campus Heart / WF_TRON1B simulation
     'Helyi ROS master: 127.0.0.1:11321': 'Local ROS master: 127.0.0.1:11321',
     '▷ Campus Heart indítása (WF_TRON1B)': '▷ Start Campus Heart (WF_TRON1B)',
+    # 1.7.1: Campus Heart world choice (V3 world made from the real map)
+    'Campus Heart világ:': 'Campus Heart world:',
+    'Campus Heart V3 (a valódi térképből)': 'Campus Heart V3 (from the real map)',
+    'Campus Heart (régi Gazebo modell)': 'Campus Heart (old Gazebo model)',
+    'A Campus Heart V3 világ hiányzik:': 'The Campus Heart V3 world is missing:',
     '▷ WF_TRON1B indítása (Isaac Lab)': '▷ Start WF_TRON1B (Isaac Lab)',
     'A WF_TRON1B gomb az üres tesztpályát és az rqt vezérlést indítja.': 'The WF_TRON1B button opens the empty test world and rqt steering.',
     # Gazebo worlds and the RViz view
@@ -714,6 +719,10 @@ class App:
         self.sim_launch = tk.StringVar(value=data.get('sim_launch', ''))
         self.sim_world = tk.StringVar(value='')
         self.campus_starts = data.get('campus_starts', {})
+        # 1.7.1: which Campus Heart world the Gazebo buttons use: 'v3' (made from the real map) or 'old'.
+        self.campus_world_choice = tk.StringVar(
+            value=data.get('campus_world_choice', 'v3') if data.get('campus_world_choice') in ('v3', 'old') else 'v3'
+        )
         self.rviz_config = tk.StringVar(value=data.get('rviz', ''))
         # Look: light blue-grey theme, large title, the three button state styles from nav_panel.
         style = ttk.Style()
@@ -950,6 +959,21 @@ class App:
             command=lambda: self.start_simulation(wheelfoot=True),
             width=40,
         ).pack(anchor='w', pady=5)
+        # 1.7.1: world choice for the Campus Heart buttons below.
+        world_row = ttk.Frame(simulation)
+        world_row.pack(anchor='w', pady=(5, 0))
+        ttk.Label(world_row, text=tr('Campus Heart világ:')).pack(side='left')
+        for value, label in (
+            ('v3', tr('Campus Heart V3 (a valódi térképből)')),
+            ('old', tr('Campus Heart (régi Gazebo modell)')),
+        ):
+            ttk.Radiobutton(
+                world_row,
+                text=label,
+                value=value,
+                variable=self.campus_world_choice,
+                command=self.campus_world_changed,
+            ).pack(side='left', padx=(10, 0))
         # Campus Heart: start, save start position, stop navigation.
         campus_row = ttk.Frame(simulation)
         campus_row.pack(anchor='w', pady=5)
@@ -970,14 +994,15 @@ class App:
         ttk.Button(
             campus_row, text=tr('■ Navigáció megállítása'), command=self.cancel_campus_navigation
         ).pack(side='left', padx=(10, 0))
-        from local_tools import WALKER_DEFAULT
+        from local_tools import WALKER_DEFAULT, WALKER_DEFAULT_V3
 
         # Walking person: route x1 y1 -> x2 y2 and speed.
         walker_row = ttk.Frame(simulation)
         walker_row.pack(anchor='w', pady=5)
         ttk.Label(walker_row, text=tr('Sétáló ember útvonala (m):')).pack(side='left')
         self.walker_fields = []
-        for label, value in zip(('x1', 'y1', 'x2', 'y2', tr('seb. m/s')), WALKER_DEFAULT):
+        walker_default = WALKER_DEFAULT_V3 if self.campus_world_choice.get() == 'v3' else WALKER_DEFAULT
+        for label, value in zip(('x1', 'y1', 'x2', 'y2', tr('seb. m/s')), walker_default):
             ttk.Label(walker_row, text=label).pack(side='left', padx=(8, 2))
             field = tk.StringVar(value='%g' % value)
             ttk.Entry(walker_row, textvariable=field, width=6).pack(side='left')
@@ -1177,6 +1202,7 @@ class App:
                     'sim_workspace': self.sim_workspace.get(),
                     'sim_launch': self.sim_launch.get(),
                     'campus_starts': self.campus_starts,
+                    'campus_world_choice': self.campus_world_choice.get(),
                 }
             )
         )
@@ -2186,11 +2212,11 @@ class App:
                 self.sim_launch_dir.cleanup()
                 self.sim_launch_dir = None
             if campus_heart:
-                world = (
-                    Path.home()
-                    / 'Documents/Tron/CampusHeart_3D_with_walls'
-                    / 'CampusHeart_centered_green.world'
-                )
+                world = self.campus_world_path()
+                if world is None:
+                    return
+                if not world.is_file() and self.campus_world_choice.get() == 'v3':
+                    raise ValueError(tr('A Campus Heart V3 világ hiányzik:') + f' {world}')
                 if not world.is_file():
                     selected = filedialog.askopenfilename(
                         title='Campus Heart', filetypes=[('Gazebo world', '*.world')]
@@ -2235,6 +2261,23 @@ class App:
             )
         except Exception as ex:
             messagebox.showerror('Gazebo', str(ex))
+
+    def campus_world_path(self):
+        """The .world file of the chosen Campus Heart world (V3 ships with the app, the old one is on the Dell)."""
+        if self.campus_world_choice.get() == 'v3':
+            from local_tools import CAMPUS_V3_WORLD
+
+            return Path(__file__).resolve().parent / 'sim/campus_v3/world' / CAMPUS_V3_WORLD
+        return Path.home() / 'Documents/Tron/CampusHeart_3D_with_walls' / 'CampusHeart_centered_green.world'
+
+    def campus_world_changed(self):
+        """World switch: put the walker route of that world into the form and remember the choice."""
+        from local_tools import WALKER_DEFAULT, WALKER_DEFAULT_V3
+
+        route = WALKER_DEFAULT_V3 if self.campus_world_choice.get() == 'v3' else WALKER_DEFAULT
+        for field, value in zip(self.walker_fields, route):
+            field.set('%g' % value)
+        self.persist()
 
     def save_campus_start(self):
         """Save the robot's current Gazebo position as the Campus Heart start (read in a thread)."""
@@ -2708,7 +2751,7 @@ if __name__ == '__main__':
 
     # className must match StartupWMClass in install.sh (taskbar icon grouping).
 
-    root = tk.Tk(className='TronControl170')
+    root = tk.Tk(className='TronControl171')
     icon_path = Path(__file__).with_name('tron-control-icon.png')
     if icon_path.is_file():
         icon = tk.PhotoImage(master=root, file=str(icon_path))

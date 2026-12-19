@@ -1,6 +1,8 @@
 <launch>
+  <!-- 1.7.1: map is an argument so the Campus Heart V3 world can bring its own map. -->
+  <arg name="map" default="$(find tron_control_campus)/campus_map.yaml"/>
   <node pkg="map_server" type="map_server" name="campus_map_server"
-        args="$(find tron_control_campus)/campus_map.yaml" required="true">
+        args="$(arg map)" required="true">
     <param name="frame_id" value="campus_map"/>
     <remap from="map" to="/campus/map"/>
     <remap from="map_metadata" to="/campus/map_metadata"/>
