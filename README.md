@@ -3,6 +3,9 @@
 Python/Tkinter desktop application for the Savonia TRON1 robotics project.
 Version **1.7.1 — 2026-12-19** (autonomous A→B navigation, bilingual UI, fully documented code; real Campus Heart map; Gazebo: Campus Heart V3 world from the real map, green virtual walls, animated walking person). English by default; Hungarian is also available. Existing language preferences are preserved.
 
+Simulation pictures (Gazebo, Campus Heart V3 world and the older world): [docs/SIMULATION_IMAGES.md](docs/SIMULATION_IMAGES.md)
+
+
 ## Features
 
 - SSH setup, ROS master and Livox MID-360 startup
