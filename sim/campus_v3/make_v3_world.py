@@ -220,6 +220,11 @@ def build(out, cloud=None):
         '<?xml version="1.0"?><model><name>campusheart_v3</name><version>1.0</version>'
         '<sdf version="1.6">model.sdf</sdf><description>Campus Heart V3 meshes (visual only)</description></model>\n'
     )
+    # model.sdf: the meshes alone, so the model is also valid in Gazebo's Insert list.
+    (out / 'models/campusheart_v3/model.sdf').write_text(
+        '<?xml version="1.0"?><sdf version="1.6"><model name="campusheart_v3"><static>true</static>'
+        '<link name="link">' + ''.join(visuals) + '</link></model></sdf>\n'
+    )
     # campus_nav map: occupied = every box above (real + virtual), free = the planning map's free
     # floor, unknown elsewhere. Made from the same cells as the boxes, so map and world agree.
     grid = np.full(solid.shape, 205, np.uint8)
